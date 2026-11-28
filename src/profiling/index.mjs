@@ -3,7 +3,7 @@ import fs from 'node:fs/promises'
 import path from 'node:path'
 import { median } from '../docs/format.mjs'
 
-export const PROFILING_DEFAULTS = Object.freeze({ performance: true, cpuSampling: true, heapSnapshot: false, maxSnapshotBytes: 67108864, timeoutMs: 30000 })
+export const PROFILING_DEFAULTS = Object.freeze({ performance: true, cpuSampling: true, heapSnapshot: true, maxSnapshotBytes: 134217728, timeoutMs: 60000 })
 const FIELDS = {
   performance: ['duration', 'mainThreadTime', 'scriptingTime', 'renderingTime', 'paintingTime', 'gcTime', 'gcCount', 'longTaskCount', 'longTaskTime', 'maxTaskDuration', 'blockingTime', 'layoutCount', 'paintCount'],
   heapSnapshot: ['nodeCount', 'edgeCount', 'totalSelfSize', 'detachedNodeCount'],

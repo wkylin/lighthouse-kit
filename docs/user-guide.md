@@ -22,12 +22,12 @@ API 模式使用你配置的模型服务和 API 凭据。skill 模式由助手�
 ```bash
 cd /path/to/your-project
 node --version
-npm install -D lighthouse-kit@0.5.0
+npm install -D lighthouse-kit@0.5.1
 npx lhkit --version
 npx lhkit --help
 ```
 
-确认输出版本为 `0.5.0` 或后续兼容版本，帮助中存在 `ai-export` 和 `ai-import`。
+确认输出版本为 `0.5.1` 或后续兼容版本，帮助中存在 `ai-export` 和 `ai-import`。
 
 - Node 要求 ≥22.19，建议使用符合该要求的 Node LTS。
 - 本机需要安装 Chrome 或 Chromium。
@@ -37,20 +37,20 @@ npx lhkit --help
 pnpm 和 Yarn 的安装方式：
 
 ```bash
-pnpm add -D lighthouse-kit@0.5.0
+pnpm add -D lighthouse-kit@0.5.1
 # 或
-yarn add -D lighthouse-kit@0.5.0
+yarn add -D lighthouse-kit@0.5.1
 ```
 
 如果 pnpm 报 `ERR_PNPM_ADDING_TO_ROOT`，说明当前目录是 workspace 根目录。当应用就在根目录，或希望在根目录统一安装扫描工具时，显式加 `-w`：
 
 ```bash
-pnpm add -Dw lighthouse-kit@0.5.0
+pnpm add -Dw lighthouse-kit@0.5.1
 pnpm exec lhkit --version
 pnpm exec lhkit --help
 ```
 
-`-D` 表示开发依赖，`-w` 表示 workspace 根目录。需要安装到某个子包时，在子包目录执行 `pnpm add -D`，或用 `pnpm --filter 包名 add -D lighthouse-kit@0.5.0`；包名替换为目标子包的 `package.json` 中的 `name`。[pnpm 安装参数](https://pnpm.io/cli/add)
+`-D` 表示开发依赖，`-w` 表示 workspace 根目录。需要安装到某个子包时，在子包目录执行 `pnpm add -D`，或用 `pnpm --filter 包名 add -D lighthouse-kit@0.5.1`；包名替换为目标子包的 `package.json` 中的 `name`。[pnpm 安装参数](https://pnpm.io/cli/add)
 
 本手册后面的 `npx lhkit …`，在 pnpm 项目中可以写为 `pnpm exec lhkit …`。例如初始化使用 `pnpm exec lhkit init`，扫描使用 `pnpm exec lhkit run`。
 
@@ -361,7 +361,7 @@ cp -R node_modules/lighthouse-kit/skills/lighthouse-kit .claude/skills/
 npx skills add wkylin/lighthouse-kit --skill lighthouse-kit
 ```
 
-该安装器要求 Node ≥22.20。默认安装到当前项目，添加 `-g` 则安装到用户目录；需要固定版本时可使用已推送的 Git tag，例如 `wkylin/lighthouse-kit@v0.5.0`。[安装器说明](https://github.com/vercel-labs/skills)
+该安装器要求 Node ≥22.20。默认安装到当前项目，添加 `-g` 则安装到用户目录；需要固定版本时可使用已推送的 Git tag，例如 `wkylin/lighthouse-kit@v0.5.1`。[安装器说明](https://github.com/vercel-labs/skills)
 
 ### 6.2 保持 API 模式关闭
 
@@ -473,7 +473,7 @@ npx lhkit preview session-review
     pages/.../run-N/memory.json 各次原始内存采集
     pages/.../run-N/performance.trace.json 加载阶段原始时间线
     pages/.../run-N/performance.json 主线程统计与函数热点
-    pages/.../run-N/memory.heapsnapshot 完整堆快照（配置开启）
+    pages/.../run-N/memory.heapsnapshot 完整堆快照（默认采集成功时生成）
     pages/.../run-N/heap-summary.json 堆对象与引用路径统计
     pages/.../summary.json     各次运行与分数、指标、内存中位数
     docs/dev.md                开发版 Markdown
@@ -543,15 +543,15 @@ lhkit 常规扫描汇总 **FCP、LCP、TBT、CLS、SI**，多次运行时取各�
 
 ### 7.3 采集时间线与完整堆快照
 
-普通扫描默认保存 Lighthouse 的加载时间线，并在同一条时间线中开启 CPU 函数采样。完整 Memory 堆快照默认关闭；需要对象分布和引用路径时，在已有 `lhkit.config.mjs` 中加入以下字段，保留原有服务、页面等配置：
+普通扫描默认保存 Lighthouse 的加载时间线、CPU 函数采样和完整 Memory 堆快照。不填写 `profiling` 也会开启全部诊断，使用以下默认值；需要覆盖时，在已有 `lhkit.config.mjs` 中加入该字段，保留原有服务、页面等配置：
 
 ```js
 profiling: {
   performance: true,
   cpuSampling: true,
   heapSnapshot: true,
-  maxSnapshotBytes: 64 * 1024 * 1024,
-  timeoutMs: 30000,
+  maxSnapshotBytes: 128 * 1024 * 1024,
+  timeoutMs: 60000,
 },
 ```
 
@@ -559,20 +559,20 @@ profiling: {
 |---|---|---|
 | `performance` | `true` | 保存并统计 Lighthouse 加载阶段的原始 trace |
 | `cpuSampling` | `true` | 在时间线中增加函数 CPU 栈采样；关闭后仅按可用的 `FunctionCall` 事件提供有限热点 |
-| `heapSnapshot` | `false` | Lighthouse 和现有内存采样结束后，执行 GC 并采集完整 V8 对象图 |
-| `maxSnapshotBytes` | `67108864`（64 MiB） | 完整堆快照字节上限，最大可配置为 `268435456`（256 MiB） |
-| `timeoutMs` | `30000`（30 秒） | 完整堆快照采集超时 |
+| `heapSnapshot` | `true` | Lighthouse 和现有内存采样结束后，执行 GC 并采集完整 V8 对象图 |
+| `maxSnapshotBytes` | `134217728`（128 MiB） | 完整堆快照字节上限，最大可配置为 `268435456`（256 MiB） |
+| `timeoutMs` | `60000`（60 秒） | 完整堆快照采集超时 |
 
 CPU 采样与完整快照都会增加开销；多次运行会分别采集并保存。比较前后结果时保持配置和场景一致。完整快照超时、超限或采集失败会在报告中说明，已成功的 Lighthouse 报告仍会生成。
 
-修改配置后新建一轮扫描：
+使用默认配置或修改配置后，新建一轮扫描：
 
 ```bash
 npx lhkit run --runs 3 --name profile-001
 npx lhkit preview profile-001
 ```
 
-扫描已启动的服务时，将 `run` 换成 `scan`。只需要关闭完整快照时设置 `heapSnapshot: false`；若要同时关闭两类诊断，设置 `performance: false`、`heapSnapshot: false`。
+扫描已启动的服务时，将 `run` 换成 `scan`。已有配置中显式设置的 `false` 仍会关闭对应诊断。只需要关闭完整快照时设置 `heapSnapshot: false`；若要同时关闭两类诊断，设置 `performance: false`、`heapSnapshot: false`。
 
 在总览或开发版报告中查看“Performance 时间线与 Memory 堆快照”一节。主线程耗时、长任务、GC、布局／绘制次数，以及对象数、引用边数和浅大小按成功运行的有效标量取中位数；`summary.json` 的 `median.profiling` 和 `analysis.json` 保存这些统计。下方函数热点、对象分布和引用路径来自报告注明编号的一次实际运行，不能将它们当作中位数调用链。负责人版保留汇总和采集范围说明。
 
@@ -586,7 +586,7 @@ npx lhkit preview profile-001
 |---|---|
 | `performance.trace.json` | 加载阶段原始时间线，导入 DevTools Performance 查看完整活动 |
 | `performance.json` | 主线程分类耗时、长任务、GC 与有限函数热点 |
-| `memory.heapsnapshot` | 完整 V8 对象图，开启 `heapSnapshot` 且采集成功时生成 |
+| `memory.heapsnapshot` | 完整 V8 对象图，默认开启，采集成功时生成 |
 | `heap-summary.json` | 对象类型／构造器统计、较大对象、脱离节点和引用路径 |
 
 继续用 DevTools 定位时：
@@ -665,7 +665,7 @@ npx lhkit compare before-001 after-001
 
 | 现象 | 操作 |
 |---|---|
-| pnpm 报 `ERR_PNPM_ADDING_TO_ROOT` | 确认应用是否位于 workspace 根目录；安装到根目录用 `pnpm add -Dw lighthouse-kit@0.5.0`，安装到子包则进入子包目录或指定 `--filter` |
+| pnpm 报 `ERR_PNPM_ADDING_TO_ROOT` | 确认应用是否位于 workspace 根目录；安装到根目录用 `pnpm add -Dw lighthouse-kit@0.5.1`，安装到子包则进入子包目录或指定 `--filter` |
 | npm 报 `EOVERRIDE` | 检查业务项目已有的直接依赖与 `overrides` 是否冲突；先按项目声明的包管理器安装。如确需使用 npm，直接依赖与对应 override 的版本声明必须完全一致，也可使用 `$依赖名` 引用直接依赖的声明 |
 | 找不到配置 | 在业务项目根目录运行，或用 `--config` 指向配置所在目录 |
 | 配置已存在，`init` 报错 | 编辑已有配置；确认要覆盖时才用 `init --force` |

@@ -316,21 +316,21 @@ export default {
 
 默认保存并统计 Lighthouse 加载阶段的时间线（`profiling.performance: true`），同时开启 CPU 函数采样（`cpuSampling: true`）。报告展示主线程耗时、长任务、GC、布局／绘制及函数热点；关闭 CPU 采样后，只能根据可用的 `FunctionCall` 事件提供有限热点。额外采样有开销，比较优化前后时保持配置一致。这里的阻塞合计来自实际录制区间，不等于 Lighthouse 模拟 TBT 或真实交互 INP，也不覆盖任意业务交互。
 
-完整堆快照默认关闭。在现有配置中加入以下 `profiling` 字段，保留原有的 `build`、`serve`、`pages` 等设置：
+完整堆快照也默认开启。不填写 `profiling` 时会使用以下全部诊断默认值；需要覆盖时，在现有配置中加入该字段，保留原有的 `build`、`serve`、`pages` 等设置：
 
 ```js
 profiling: {
   performance: true,
   cpuSampling: true,
   heapSnapshot: true,
-  maxSnapshotBytes: 64 * 1024 * 1024,
-  timeoutMs: 30000,
+  maxSnapshotBytes: 128 * 1024 * 1024,
+  timeoutMs: 60000,
 },
 ```
 
-完整快照在 Lighthouse 和现有内存采样结束后、GC 后采集，每次运行分别保存。默认大小上限为 64 MiB，最大可配置为 256 MiB；默认采集超时为 30 秒。超限、超时或不支持的能力会记录采集提示，不阻断已成功的 Lighthouse 报告。
+完整快照在 Lighthouse 和现有内存采样结束后、GC 后采集，每次运行分别保存。默认大小上限为 128 MiB，最大可配置为 256 MiB；默认采集超时为 60 秒。已有配置中显式设置的 `false` 仍会关闭对应诊断；只关闭完整快照可设置 `heapSnapshot: false`。超限、超时或不支持的能力会记录采集提示，不阻断已成功的 Lighthouse 报告。
 
-各运行目录包含 `performance.trace.json`、`performance.json`；开启完整快照后还包含 `memory.heapsnapshot`、`heap-summary.json`。总览和开发版提供原始文件入口及函数、对象明细，负责人版展示汇总。`summary.json` 的 `median.profiling` 与 `analysis.json` 保存成功运行的标量中位数；函数热点和引用路径来自注明编号的实际运行，不拼接成“中位数调用链”。报告中的行列是生成文件的一基位置，source map 关联只作为源文件线索。
+默认采集成功时，各运行目录包含 `performance.trace.json`、`performance.json`、`memory.heapsnapshot`、`heap-summary.json`。总览和开发版提供原始文件入口及函数、对象明细，负责人版展示汇总。`summary.json` 的 `median.profiling` 与 `analysis.json` 保存成功运行的标量中位数；函数热点和引用路径来自注明编号的实际运行，不拼接成“中位数调用链”。报告中的行列是生成文件的一基位置，source map 关联只作为源文件线索。
 
 堆统计中的 `self_size` 是浅大小，不是 retained size 或可释放收益。引用路径保守跳过弱引用及 WeakMap 条件引用；未找到路径不表示对象没有被保留，单个快照也不能证明泄漏。原始文件可能包含页面运行数据，保存在结果目录中。
 
@@ -372,7 +372,7 @@ npx lhkit ai-import ./reply.json review-001 --config ./apps/web
 │   ├── pages/<页面>/run-N/memory.json # 每次扫描的原始内存采集
 │   ├── pages/<页面>/run-N/performance.trace.json # 加载阶段原始时间线
 │   ├── pages/<页面>/run-N/performance.json # 时间线统计与函数热点
-│   ├── pages/<页面>/run-N/memory.heapsnapshot # 完整堆快照（配置开启）
+│   ├── pages/<页面>/run-N/memory.heapsnapshot # 完整堆快照（默认采集成功时生成）
 │   ├── pages/<页面>/run-N/heap-summary.json # 堆对象与引用路径统计
 │   ├── pages/<页面>/summary.json    # 分数、指标、内存中位数与各次运行
 │   ├── analysis.json               # 合并问题和 AI 建议

@@ -53,6 +53,14 @@ ${serve}  // serve: { url: 'https://staging.example.com' },
   // runs: 3,                                        // 每页次数，取中位数
   // visit: 'repeat',                                // 'first' 首次访问（默认）；'repeat' 回访
   // sourceMap: { manifest: 'dist/.vite/manifest.json', maps: 'dist' },
+  // 默认开启全部诊断；完整堆快照上限 128 MiB，采集超时 60 秒。
+  profiling: {
+    performance: true,
+    cpuSampling: true,
+    heapSnapshot: true,
+    maxSnapshotBytes: 128 * 1024 * 1024,
+    timeoutMs: 60000,
+  },
   docs: { audiences: ['dev', 'lead'] },
   ai: { enabled: false, sourceRoot: 'src' },        // API 分析：可加 provider: 'openai' / 'deepseek'；Key 从对应环境变量读取
   // ai: { enabled: true, provider: 'deepseek', maxFindings: 10, concurrency: 2 },

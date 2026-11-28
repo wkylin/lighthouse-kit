@@ -23,7 +23,7 @@ window.profilingFixture={ values:Array.from({length:10000},(_,i)=>({i})), detach
   try {
     await new Promise(resolve => server.listen(0, '127.0.0.1', resolve))
     const origin = `http://127.0.0.1:${server.address().port}`
-    const config = normalizeConfig({ serve: { url: origin }, pages: ['/'], categories: ['performance'], profiling: { heapSnapshot: true } }, root, null)
+    const config = normalizeConfig({ serve: { url: origin }, pages: ['/'], categories: ['performance'] }, root, null)
     const round = await createRound(config.outDir, { name: 'profiling', partial: false, pagesRequested: ['/'] })
     const result = await scanRound({ config, origin, roundDir: round.dir, meta: round.meta, pages: ['/'], log: { info() {} } })
     const page = result.pages[0]

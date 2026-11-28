@@ -7,11 +7,11 @@ import { ConfigError, loadConfig, normalizeConfig } from '../src/config.mjs'
 
 const norm = (raw, overrides) => normalizeConfig(raw, '/p', '/p/lhkit.config.mjs', overrides)
 
-test('profiling defaults to navigation trace and CPU samples, with full heap snapshots opt-in', () => {
+test('profiling defaults enable all diagnostics with a 128 MiB snapshot limit and 60 second timeout', () => {
   const raw = { serve: { url: 'https://x.test' }, pages: ['/'] }
-  assert.deepEqual(norm(raw).profiling, { performance: true, cpuSampling: true, heapSnapshot: false, maxSnapshotBytes: 67108864, timeoutMs: 30000 })
-  assert.deepEqual(norm({ ...raw, profiling: { performance: false, cpuSampling: false, heapSnapshot: true, maxSnapshotBytes: 1024, timeoutMs: 123 } }).profiling,
-    { performance: false, cpuSampling: false, heapSnapshot: true, maxSnapshotBytes: 1024, timeoutMs: 123 })
+  assert.deepEqual(norm(raw).profiling, { performance: true, cpuSampling: true, heapSnapshot: true, maxSnapshotBytes: 134217728, timeoutMs: 60000 })
+  assert.deepEqual(norm({ ...raw, profiling: { performance: false, cpuSampling: false, heapSnapshot: false, maxSnapshotBytes: 1024, timeoutMs: 123 } }).profiling,
+    { performance: false, cpuSampling: false, heapSnapshot: false, maxSnapshotBytes: 1024, timeoutMs: 123 })
 })
 
 test('invalid profiling controls fail before starting Chrome', () => {

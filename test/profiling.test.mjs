@@ -52,10 +52,10 @@ function heapPage(raw = heap) {
   return { page: { target: () => ({ createCDPSession: async () => client }) }, detached: () => detached }
 }
 
-test('profile collection persists a usable trace and optional heap with separate statistics', async (t) => {
+test('default profile collection persists both trace and full heap with separate statistics', async (t) => {
   const dir = await temporary(t)
   const mock = heapPage()
-  const result = await collectRunProfiling({ page: mock.page, trace, dir, options: { heapSnapshot: true } })
+  const result = await collectRunProfiling({ page: mock.page, trace, dir })
   assert.deepEqual(result.errors, [])
   assert.equal(result.performance.longTaskCount, 1)
   assert.equal(result.performance.artifact, 'performance.trace.json')
@@ -69,12 +69,12 @@ test('profile collection persists a usable trace and optional heap with separate
   assert.equal(mock.detached(), true)
 })
 
-test('disabled profiles do no work; enabled trace has no implicit full heap capture', async (t) => {
+test('explicit diagnostic opt-outs skip collection and still allow trace-only capture', async (t) => {
   const dir = await temporary(t)
   const page = { target() { throw new Error('heap must not run') } }
   assert.equal(await collectRunProfiling({ page, dir, options: { performance: false, heapSnapshot: false } }), null)
   assert.deepEqual(await fs.readdir(dir), [])
-  const result = await collectRunProfiling({ page, trace, dir })
+  const result = await collectRunProfiling({ page, trace, dir, options: { heapSnapshot: false } })
   assert.ok(result.performance)
   assert.equal(result.heapSnapshot, null)
   assert.deepEqual(result.errors, [])

@@ -18,7 +18,9 @@ test('the template is typed for editors without importing anything, and loads as
   const text = await fs.readFile(writeConfigTemplate(dir), 'utf8')
   assert.ok(text.includes("/** @type {import('lighthouse-kit').UserConfig} */\nexport default {"))
   assert.ok(!/^import /m.test(text), 'works with npx too, when lighthouse-kit is not installed in the project')
-  assert.equal((await loadConfig(dir)).serve.mode, 'static')
+  const config = await loadConfig(dir)
+  assert.equal(config.serve.mode, 'static')
+  assert.deepEqual(config.profiling, { performance: true, cpuSampling: true, heapSnapshot: true, maxSnapshotBytes: 134217728, timeoutMs: 60000 })
 })
 
 test('init suggests adding lighthouse-kit to the project with its own package manager, unless it is already there', async () => {

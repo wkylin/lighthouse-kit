@@ -179,7 +179,7 @@ export function summarizeHeapSnapshot(snapshot) {
 }
 
 /** CDP chunks → bounded temporary file → validated summary → atomic final snapshot. */
-export async function captureFullHeapSnapshot(page, { file, maxSnapshotBytes = 67108864, timeoutMs = 30000, signal } = {}) {
+export async function captureFullHeapSnapshot(page, { file, maxSnapshotBytes = 134217728, timeoutMs = 60000, signal } = {}) {
   if (typeof file !== 'string' || !file) throw new Error('Heap snapshot requires a file path')
   if (!Number.isSafeInteger(maxSnapshotBytes) || maxSnapshotBytes < 1) throw new Error('Invalid heap snapshot maxSnapshotBytes')
   if (!Number.isFinite(timeoutMs) || timeoutMs <= 0) throw new Error('Invalid heap snapshot timeoutMs')

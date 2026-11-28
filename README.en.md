@@ -318,21 +318,21 @@ Run `npx lhkit analyze <round>` to regenerate the overview and configured report
 
 Navigation traces are saved and summarized by default (`profiling.performance: true`), with CPU function sampling enabled (`cpuSampling: true`). Reports include main thread time, long tasks, GC, layout/paint activity, and function hotspots. With CPU sampling disabled, available `FunctionCall` events can provide only limited hotspots. Sampling adds overhead; keep the configuration consistent when comparing changes. The observed blocking total differs from Lighthouse's simulated TBT and real interaction INP. The trace covers page loading, not arbitrary application interactions.
 
-Full heap snapshots are off by default. Add this `profiling` field to your existing configuration, preserving `build`, `serve`, `pages`, and other settings:
+Full heap snapshots are also enabled by default. Omitting `profiling` uses all the diagnostic defaults below. To override them, add this field to your existing configuration, preserving `build`, `serve`, `pages`, and other settings:
 
 ```js
 profiling: {
   performance: true,
   cpuSampling: true,
   heapSnapshot: true,
-  maxSnapshotBytes: 64 * 1024 * 1024,
-  timeoutMs: 30000,
+  maxSnapshotBytes: 128 * 1024 * 1024,
+  timeoutMs: 60000,
 },
 ```
 
-Each full snapshot is captured after Lighthouse, the existing memory sampling, and GC. The default size limit is 64 MiB, configurable up to 256 MiB; the default collection timeout is 30 seconds. Exceeding a limit, timing out, or encountering an unsupported capability produces a collection message without discarding a successful Lighthouse report.
+Each full snapshot is captured after Lighthouse, the existing memory sampling, and GC. The default size limit is 128 MiB, configurable up to 256 MiB; the default collection timeout is 60 seconds. Explicit `false` values in existing configurations still disable the corresponding diagnostic; set `heapSnapshot: false` to disable only full snapshots. Exceeding a limit, timing out, or encountering an unsupported capability produces a collection message without discarding a successful Lighthouse report.
 
-Each run directory contains `performance.trace.json` and `performance.json`. Full snapshots additionally produce `memory.heapsnapshot` and `heap-summary.json`. The overview and developer report link the raw files and show function/object details; the lead report summarizes the results. `median.profiling` in `summary.json` and the corresponding data in `analysis.json` contain scalar medians from successful runs. Hotspots and retaining paths come from the actual run identified in the report, not a synthesized median call chain. Displayed line/column positions are one-based locations in generated files; source map associations are source-file leads.
+With successful default collection, each run directory contains `performance.trace.json`, `performance.json`, `memory.heapsnapshot`, and `heap-summary.json`. The overview and developer report link the raw files and show function/object details; the lead report summarizes the results. `median.profiling` in `summary.json` and the corresponding data in `analysis.json` contain scalar medians from successful runs. Hotspots and retaining paths come from the actual run identified in the report, not a synthesized median call chain. Displayed line/column positions are one-based locations in generated files; source map associations are source-file leads.
 
 Heap `self_size` is shallow size, not retained size or estimated reclaimable memory. Paths conservatively skip weak and conditional WeakMap references. A missing path does not prove an object is unretained, and a single snapshot cannot prove a leak. Raw artifacts may contain page runtime data and remain in the results directory.
 
@@ -374,7 +374,7 @@ Output defaults to `.lhkit/`; add it to `.gitignore`:
 │   ├── pages/<page>/run-N/memory.json # Raw memory collection for each scan
 │   ├── pages/<page>/run-N/performance.trace.json # Raw navigation trace
 │   ├── pages/<page>/run-N/performance.json # Trace statistics and function hotspots
-│   ├── pages/<page>/run-N/memory.heapsnapshot # Full heap snapshot (opt-in)
+│   ├── pages/<page>/run-N/memory.heapsnapshot # Full heap snapshot (generated on successful default collection)
 │   ├── pages/<page>/run-N/heap-summary.json # Object and retaining-path statistics
 │   ├── pages/<page>/summary.json    # Score, metric and memory medians, plus runs
 │   ├── analysis.json               # Merged findings and AI advice

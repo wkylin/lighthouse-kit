@@ -205,9 +205,9 @@ export function normalizeConfig(raw, root, configFile, overrides = {}) {
   const profiling = {
     performance: profileRaw.performance ?? true,
     cpuSampling: profileRaw.cpuSampling ?? true,
-    heapSnapshot: profileRaw.heapSnapshot ?? false,
-    maxSnapshotBytes: profileRaw.maxSnapshotBytes ?? 64 * 1024 * 1024,
-    timeoutMs: profileRaw.timeoutMs ?? 30000,
+    heapSnapshot: profileRaw.heapSnapshot ?? true,
+    maxSnapshotBytes: profileRaw.maxSnapshotBytes ?? 128 * 1024 * 1024,
+    timeoutMs: profileRaw.timeoutMs ?? 60000,
   }
   if (!Number.isSafeInteger(profiling.maxSnapshotBytes) || profiling.maxSnapshotBytes < 1 || profiling.maxSnapshotBytes > 256 * 1024 * 1024)
     fail('profiling.maxSnapshotBytes 必须是 1–268435456 的整数（bytes）')
