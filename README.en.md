@@ -13,6 +13,8 @@ Scan a URL directly, or configure your project to **build → start a server →
 
 See the [user guide (Chinese)](docs/user-guide.md) for detailed steps and troubleshooting, [types/index.d.ts](types/index.d.ts) for configuration types, and [docs/design.md](docs/design.md) for the implementation design.
 
+See the [Performance metrics guide (Chinese)](docs/user-guide.md#71-performance-指标速查) for metric definitions, DevTools analysis steps, and optimization guidance.
+
 ## Installation
 
 Requires **Node.js ≥ 22.19, macOS or Linux, and Chrome / Chromium**. The browser is detected automatically; override it with the `CHROME_PATH` environment variable or the `chromePath` setting.
@@ -312,6 +314,30 @@ The round's `index.html` shows memory aggregates, evidence for each affected pag
 
 Run `npx lhkit analyze <round>` to regenerate the overview and configured reports. For successful runs whose summaries lack a `memory` field, the analyzer restores data from the corresponding `run-N/memory.json` before aggregation; an explicit `memory: null` still means collection failed. Rounds with no raw memory data require a new scan for memory analysis.
 
+### Performance traces and full heap snapshots
+
+Navigation traces are saved and summarized by default (`profiling.performance: true`), with CPU function sampling enabled (`cpuSampling: true`). Reports include main thread time, long tasks, GC, layout/paint activity, and function hotspots. With CPU sampling disabled, available `FunctionCall` events can provide only limited hotspots. Sampling adds overhead; keep the configuration consistent when comparing changes. The observed blocking total differs from Lighthouse's simulated TBT and real interaction INP. The trace covers page loading, not arbitrary application interactions.
+
+Full heap snapshots are off by default. Add this `profiling` field to your existing configuration, preserving `build`, `serve`, `pages`, and other settings:
+
+```js
+profiling: {
+  performance: true,
+  cpuSampling: true,
+  heapSnapshot: true,
+  maxSnapshotBytes: 64 * 1024 * 1024,
+  timeoutMs: 30000,
+},
+```
+
+Each full snapshot is captured after Lighthouse, the existing memory sampling, and GC. The default size limit is 64 MiB, configurable up to 256 MiB; the default collection timeout is 30 seconds. Exceeding a limit, timing out, or encountering an unsupported capability produces a collection message without discarding a successful Lighthouse report.
+
+Each run directory contains `performance.trace.json` and `performance.json`. Full snapshots additionally produce `memory.heapsnapshot` and `heap-summary.json`. The overview and developer report link the raw files and show function/object details; the lead report summarizes the results. `median.profiling` in `summary.json` and the corresponding data in `analysis.json` contain scalar medians from successful runs. Hotspots and retaining paths come from the actual run identified in the report, not a synthesized median call chain. Displayed line/column positions are one-based locations in generated files; source map associations are source-file leads.
+
+Heap `self_size` is shallow size, not retained size or estimated reclaimable memory. Paths conservatively skip weak and conditional WeakMap references. A missing path does not prove an object is unretained, and a single snapshot cannot prove a leak. Raw artifacts may contain page runtime data and remain in the results directory.
+
+Reanalyze a round with existing raw artifacts to restore missing statistics; a round without raw artifacts requires a new scan. See the [trace and heap snapshot workflow (Chinese)](docs/user-guide.md#73-采集时间线与完整堆快照) for configuration, commands, and DevTools import steps.
+
 ### How AI advice is validated
 
 - Tasks cover prioritized findings that link to allowed source files. Each reply needs a cause, fix, confidence, source evidence, and verification steps. Evidence files and exact quotes must match the snippets provided for that task.
@@ -346,6 +372,10 @@ Output defaults to `.lhkit/`; add it to `.gitignore`:
 │   ├── index.html                  # Overview
 │   ├── pages/<page>/run-N/lighthouse.* # Original JSON / HTML for each scan
 │   ├── pages/<page>/run-N/memory.json # Raw memory collection for each scan
+│   ├── pages/<page>/run-N/performance.trace.json # Raw navigation trace
+│   ├── pages/<page>/run-N/performance.json # Trace statistics and function hotspots
+│   ├── pages/<page>/run-N/memory.heapsnapshot # Full heap snapshot (opt-in)
+│   ├── pages/<page>/run-N/heap-summary.json # Object and retaining-path statistics
 │   ├── pages/<page>/summary.json    # Score, metric and memory medians, plus runs
 │   ├── analysis.json               # Merged findings and AI advice
 │   ├── docs/{dev,lead}.{md,html}    # Developer / lead reports

@@ -12,6 +12,7 @@ import { writeLighthouseHtml } from './report/lighthouse-html.mjs'
 import { pageSlug, writeRoundMeta } from './round.mjs'
 import { collectMemoryMetrics } from './memory.mjs'
 import { aggregateMemory } from './memory-summary.mjs'
+import { aggregateProfiling, collectRunProfiling, PROFILING_DEFAULTS } from './profiling/index.mjs'
 
 // Resolve through Lighthouse so this also works with unhoisted dependencies.
 const lighthouseRequire = createRequire(import.meta.resolve('lighthouse'))
@@ -59,7 +60,7 @@ function representativeOf(okRuns) {
 
 /**
  * @param {{config: import('./types.mjs').Config, url: string, dir: string, signal?: AbortSignal, maxWaitForLoad?: number, chromePath?: string}} opts
- * @returns {Promise<{lhr: import('lighthouse').LH.Result, memory: import('./types.mjs').MemoryMetrics|null}>}
+ * @returns {Promise<{lhr: import('lighthouse').LH.Result, memory: import('./types.mjs').MemoryMetrics|null, profiling:import('./types.mjs').RunProfiling|null}>}
  */
 async function runOnce({ config, url, dir, signal, maxWaitForLoad, chromePath }) {
   const userDataDir = await fs.mkdtemp(path.join(os.tmpdir(), 'lhkit-profile-'))
@@ -128,6 +129,7 @@ async function runOnce({ config, url, dir, signal, maxWaitForLoad, chromePath })
 
     // 增加 Lighthouse 超时，改善 maxWaitForLoad
     const enhancedMaxWaitForLoad = Math.max(maxWaitForLoad, 60000)
+    const profilingOptions = { ...PROFILING_DEFAULTS, ...config.profiling }
     const result = await lighthouse(
       url,
       {
@@ -140,6 +142,7 @@ async function runOnce({ config, url, dir, signal, maxWaitForLoad, chromePath })
         disableStorageReset: config.visit === 'repeat',
         // 增强稳定性：给协议充足的响应时间
         pauseAfterLoad: 1000,
+        ...(profilingOptions.performance && profilingOptions.cpuSampling ? { additionalTraceCategories: 'disabled-by-default-v8.cpu_profiler' } : {}),
       },
       undefined,
       page,
@@ -170,7 +173,9 @@ async function runOnce({ config, url, dir, signal, maxWaitForLoad, chromePath })
       await fs.writeFile(memoryPath, `${JSON.stringify(memory, null, 2)}\n`)
     }
 
-    return { lhr: result.lhr, memory }
+    const profiling = result.lhr.runtimeError ? null : await collectRunProfiling({ page, trace: result.artifacts?.Trace, dir, options: profilingOptions, signal })
+    for (const error of profiling?.errors ?? []) console.warn(`诊断采集失败，保留 Lighthouse 结果：${error}`)
+    return { lhr: result.lhr, memory, profiling }
   } finally {
     signal?.removeEventListener('abort', onAbort)
     // Lighthouse 13.5 leaves parsed traces strongly held by this stack cache.
@@ -213,14 +218,14 @@ export async function scanRound({ config, origin, roundDir, meta, pages, log, si
       const maxRetries = 3
       for (let attempt = 1; attempt <= maxRetries; attempt++) {
         try {
-          const { lhr, memory } = await runOnce({ config, url, dir: path.join(roundDir, 'pages', slug, `run-${index}`), signal, maxWaitForLoad, chromePath })
+          const { lhr, memory, profiling } = await runOnce({ config, url, dir: path.join(roundDir, 'pages', slug, `run-${index}`), signal, maxWaitForLoad, chromePath })
           lighthouseVersion ||= lhr.lighthouseVersion
           if (lhr.runtimeError) {
             runs.push({ index, ok: false, error: `${lhr.runtimeError.code}：${lhr.runtimeError.message}`, scores: null, metrics: null, warnings: [] })
           } else {
             finalUrl = lhr.finalDisplayedUrl ?? lhr.finalUrl ?? url
             // runWarnings：例如加载超时（照常出分，但结果可能不完整）
-            runs.push({ index, ok: true, error: null, scores: scoresOf(lhr), metrics: metricsOf(lhr), memory, warnings: [...(lhr.runWarnings ?? [])] })
+            runs.push({ index, ok: true, error: null, scores: scoresOf(lhr), metrics: metricsOf(lhr), memory, profiling, warnings: [...(lhr.runWarnings ?? [])] })
           }
           lastError = null
           break
@@ -259,6 +264,7 @@ export async function scanRound({ config, origin, roundDir, meta, pages, log, si
     const rep = okRuns.find((r) => r.index === representative)
     const med = (pick) => median(okRuns.map(pick))
     const memory = aggregateMemory(runs)
+    const profiling = aggregateProfiling(runs)
     /** @type {import('./types.mjs').PageSummary} */
     const summary = {
       page,
@@ -274,9 +280,11 @@ export async function scanRound({ config, origin, roundDir, meta, pages, log, si
             scores: { perf: med((r) => r.scores.perf), a11y: med((r) => r.scores.a11y), bp: med((r) => r.scores.bp), seo: med((r) => r.scores.seo), agentic: rep.scores.agentic },
             metrics: { fcp: med((r) => r.metrics.fcp), lcp: med((r) => r.metrics.lcp), tbt: med((r) => r.metrics.tbt), cls: med((r) => r.metrics.cls), si: med((r) => r.metrics.si) },
             memory,
+            profiling,
           }
         : null,
       memory,
+      profiling,
     }
     await fs.mkdir(path.join(roundDir, 'pages', slug), { recursive: true })
     await fs.writeFile(path.join(roundDir, 'pages', slug, 'summary.json'), `${JSON.stringify(summary, null, 2)}\n`)

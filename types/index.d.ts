@@ -58,6 +58,19 @@ export interface BeforePageContext {
 
 export type AiProvider = 'anthropic' | 'openai' | 'deepseek' | 'openai-compatible'
 
+export interface ProfilingConfig {
+  /** 保存并统计 Lighthouse 加载阶段时间线，默认 true。 */
+  performance?: boolean
+  /** 在同一时间线增加 CPU 函数采样，默认 true；采样有开销，比较前后时保持一致。 */
+  cpuSampling?: boolean
+  /** 在扫描和内存采样后保存完整 V8 堆快照及对象/引用路径统计，默认 false。 */
+  heapSnapshot?: boolean
+  /** 完整堆快照字节上限，默认 67108864（64 MiB），最大 268435456（256 MiB）。 */
+  maxSnapshotBytes?: number
+  /** 完整堆快照收集超时，毫秒，默认 30000。 */
+  timeoutMs?: number
+}
+
 export interface AiConfig {
   /** 默认关闭。打开即允许把筛选后的证据和源码片段发给所选模型服务；Key 从环境变量读取。 */
   enabled?: boolean
@@ -129,6 +142,8 @@ export interface UserConfig {
   chromePath?: string
   /** 把问题对到源码：Vite manifest 和 source map 所在目录（相对项目根目录）。 */
   sourceMap?: { manifest?: string; maps?: string }
+  /** Performance 时间线与完整 Memory 堆快照；原始文件保存在各运行目录。 */
+  profiling?: ProfilingConfig
   /** 生成哪些文档：`'dev'` 开发版、`'lead'` 负责人版，默认两份都要。 */
   docs?: { audiences?: Array<'dev' | 'lead'> }
   /** 可选的 AI 分析。 */

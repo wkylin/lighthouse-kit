@@ -5,7 +5,7 @@
 /** @typedef {{ root: string, configFile: string|null, build: {command: string, env: Record<string,string>}|null, serve: ServeConfig,
  *   https: {enabled: boolean, port: number}, pages: string[], crawl: {enabled: boolean, maxPages: number, maxDepth: number, timeoutMs: number}, beforePage: ((ctx:{page:any, url:string, warmup:boolean}) => Promise<void>)|null,
  *   runs: number, visit: 'first'|'repeat', formFactor: 'mobile', categories: string[], chromePath: string|null,
- *   sourceMap: {manifest: string|null, maps: string|null}, docs: {audiences: ('dev'|'lead')[], lang: 'zh-CN'},
+ *   sourceMap: {manifest: string|null, maps: string|null}, profiling:{performance:boolean,cpuSampling:boolean,heapSnapshot:boolean,maxSnapshotBytes:number,timeoutMs:number}, docs: {audiences: ('dev'|'lead')[], lang: 'zh-CN'},
  *   ai: {enabled: boolean, provider: import('../types/index.d.ts').AiProvider, model: string, apiKeyEnv: string, baseURL: string|null,
  *     responseFormat: 'auto'|'json-schema'|'json'|'text', timeoutMs: number, maxRetries: number, maxTokens: number,
  *     concurrency: number, cache: boolean, maxFileChars: number, maxFindingChars: number, language: string, instructions: string,
@@ -19,6 +19,13 @@
 /** @typedef {{ samplingInterval:number, topFunctions:Array, overhead?:number|null, duration:number, sampleCount:number, totalAllocatedBytes:number, allocationRate:number|null, allocationBytesPerSecond:number|null }} AllocationSampling */
 /** @typedef {{ detachedCount:number, detachedMemory:number|null, topDetached:Array }} DetachedElements */
 /** @typedef {{ heapSnapshot:HeapSnapshot|null, allocationTimeline:AllocationTimeline|null, allocationSampling:AllocationSampling|null, detachedElements:DetachedElements|null, collectedAt:string }} MemoryMetrics */
+/** @typedef {{functionName:string,url:string,lineNumber:number|null,columnNumber:number|null,selfTime:number,totalTime:number,calls:number,source?:{file:string,share:number}|null}} FunctionHotspot */
+/** @typedef {{version:1,scope:'navigation',duration:number,mainThreadTime:number,scriptingTime:number,renderingTime:number,paintingTime:number,gcTime:number,gcCount:number,longTaskCount:number,longTaskTime:number,maxTaskDuration:number,blockingTime:number,layoutCount:number,paintCount:number,functionTiming:'cpu-sampling'|'trace-events'|'unavailable',notes:string[],topFunctions:FunctionHotspot[],longTasks:{startTime:number,duration:number,blockingTime:number,url:string}[],gcEvents:{name:string,startTime:number,duration:number}[],artifact?:string}} PerformanceProfile */
+/** @typedef {{id:number,name:string,type:string,edgeName:string|null,edgeType:string|null}} HeapPathStep */
+/** @typedef {{id:number,name:string,type:string,selfSize:number,retainingPath:HeapPathStep[],pathStatus:'found'|'unreachable'|'depth-limit'}} HeapObjectProfile */
+/** @typedef {{version:1,nodeCount:number,edgeCount:number,totalSelfSize:number,detachedNodeCount:number,typeStats:{type:string,count:number,selfSize:number}[],topConstructors:{name:string,type:string,count:number,selfSize:number}[],largestObjects:HeapObjectProfile[],detachedNodes:HeapObjectProfile[],capturedAt:string,artifact?:string}} HeapSnapshotProfile */
+/** @typedef {{performance:PerformanceProfile|null,heapSnapshot:HeapSnapshotProfile|null,errors:string[],requested?:{performance:boolean,heapSnapshot:boolean}} RunProfiling */
+/** @typedef {{runs:number,performance:({runs:number}&Record<string,number|null>)|null,heapSnapshot:({runs:number}&Record<string,number|null>)|null}} ProfilingSummary */
 /** 仅含数值中位数，原始时间轴、热点、节点列表及时间戳仍在 runs[].memory。 */
 /** @typedef {{ runs:number,
  *   heapSnapshot:{usedJsHeapSize:number|null,totalJsHeapSize:number|null,jsHeapSizeLimit:number|null,heapUsageRatio:number|null}|null,
@@ -26,7 +33,7 @@
  *   allocationSampling:{samplingInterval:number|null,duration:number|null,sampleCount:number|null,totalAllocatedBytes:number|null,allocationRate:number|null,allocationBytesPerSecond:number|null}|null,
  *   detachedElements:{detachedCount:number|null,detachedMemory:number|null}|null }} MemorySummary */
 /** warnings：Lighthouse 的 runWarnings（例如加载超时），各次去重合并；旧轮次的 summary 没有这一项。 */
-/** @typedef {{ page:string, slug:string, ok:boolean, error:string|null, finalUrl:string|null, warnings?:string[], runs:{index:number, ok:boolean, error:string|null, scores:Scores|null, metrics:Metrics|null, memory?:MemoryMetrics|null, warnings?:string[]}[], representative:number|null, median:{scores:Scores, metrics:Metrics, memory?:MemorySummary|null}|null, memory?:MemorySummary|MemoryMetrics|null }} PageSummary */
+/** @typedef {{ page:string, slug:string, ok:boolean, error:string|null, finalUrl:string|null, warnings?:string[], runs:{index:number, ok:boolean, error:string|null, scores:Scores|null, metrics:Metrics|null, memory?:MemoryMetrics|null, profiling?:RunProfiling|null, warnings?:string[]}[], representative:number|null, median:{scores:Scores, metrics:Metrics, memory?:MemorySummary|null, profiling?:ProfilingSummary|null}|null, memory?:MemorySummary|MemoryMetrics|null, profiling?:ProfilingSummary|null }} PageSummary */
 /** @typedef {{ id:string, name:string|null, partial:boolean, pagesRequested:string[], origin:string, startedAt:string, finishedAt:string|null,
  *   status:'running'|'complete'|'failed-pages'|'aborted', failedPages:string[], lighthouseVersion:string, visit:string, formFactor:string, runs:number,
  *   git:{commit:string, dirty:boolean}|null, buildFingerprint:string|null,

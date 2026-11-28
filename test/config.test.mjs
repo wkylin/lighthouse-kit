@@ -7,6 +7,19 @@ import { ConfigError, loadConfig, normalizeConfig } from '../src/config.mjs'
 
 const norm = (raw, overrides) => normalizeConfig(raw, '/p', '/p/lhkit.config.mjs', overrides)
 
+test('profiling defaults to navigation trace and CPU samples, with full heap snapshots opt-in', () => {
+  const raw = { serve: { url: 'https://x.test' }, pages: ['/'] }
+  assert.deepEqual(norm(raw).profiling, { performance: true, cpuSampling: true, heapSnapshot: false, maxSnapshotBytes: 67108864, timeoutMs: 30000 })
+  assert.deepEqual(norm({ ...raw, profiling: { performance: false, cpuSampling: false, heapSnapshot: true, maxSnapshotBytes: 1024, timeoutMs: 123 } }).profiling,
+    { performance: false, cpuSampling: false, heapSnapshot: true, maxSnapshotBytes: 1024, timeoutMs: 123 })
+})
+
+test('invalid profiling controls fail before starting Chrome', () => {
+  for (const profiling of [false, [], { performance: 'yes' }, { cpuSampling: 1 }, { heapSnapshot: 'true' }, { maxSnapshotBytes: 0 },
+    { maxSnapshotBytes: Infinity }, { maxSnapshotBytes: 268435457 }, { timeoutMs: 0 }, { timeoutMs: 1.5 }, { timeoutMs: 2147483648 }])
+    assert.throws(() => norm({ serve: { url: 'https://x.test' }, pages: ['/'], profiling }), ConfigError)
+})
+
 test('AI providers supply defaults while advanced controls can be overridden', () => {
   const base = { serve: { url: 'https://x.test' }, pages: ['/'] }
   for (const [provider, model, apiKeyEnv, baseURL] of [

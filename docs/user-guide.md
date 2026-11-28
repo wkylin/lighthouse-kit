@@ -1,6 +1,6 @@
 # lighthouse-kit 用户操作手册
 
-适用于 lighthouse-kit 0.3.x，面向需要扫描前端项目、解读 Lighthouse 结果和生成优化方案的开发者。命令在 macOS 或 Linux 终端执行；下文使用 npm，pnpm 或 Yarn 项目只需替换安装、构建和服务命令。
+适用于 lighthouse-kit 0.5.x，面向需要扫描前端项目、解读 Lighthouse 结果和生成优化方案的开发者。命令在 macOS 或 Linux 终端执行；下文使用 npm，pnpm 或 Yarn 项目只需替换安装、构建和服务命令。
 
 已有网站地址时，可以用 `scan --url` 直接扫描；需要构建项目或自定义设置时，按“安装 → 配置 → 扫描 → 看报告”操作。完成普通扫描后，再选择模型 API 自动分析，或让 Codex、Claude Code 等助手通过 skill 使用当前会话分析。
 
@@ -22,12 +22,12 @@ API 模式使用你配置的模型服务和 API 凭据。skill 模式由助手�
 ```bash
 cd /path/to/your-project
 node --version
-npm install -D lighthouse-kit@0.3.0
+npm install -D lighthouse-kit@0.5.0
 npx lhkit --version
 npx lhkit --help
 ```
 
-确认输出版本为 `0.3.0` 或后续兼容版本，帮助中存在 `ai-export` 和 `ai-import`。
+确认输出版本为 `0.5.0` 或后续兼容版本，帮助中存在 `ai-export` 和 `ai-import`。
 
 - Node 要求 ≥22.19，建议使用符合该要求的 Node LTS。
 - 本机需要安装 Chrome 或 Chromium。
@@ -37,20 +37,20 @@ npx lhkit --help
 pnpm 和 Yarn 的安装方式：
 
 ```bash
-pnpm add -D lighthouse-kit@0.3.0
+pnpm add -D lighthouse-kit@0.5.0
 # 或
-yarn add -D lighthouse-kit@0.3.0
+yarn add -D lighthouse-kit@0.5.0
 ```
 
 如果 pnpm 报 `ERR_PNPM_ADDING_TO_ROOT`，说明当前目录是 workspace 根目录。当应用就在根目录，或希望在根目录统一安装扫描工具时，显式加 `-w`：
 
 ```bash
-pnpm add -Dw lighthouse-kit@0.3.0
+pnpm add -Dw lighthouse-kit@0.5.0
 pnpm exec lhkit --version
 pnpm exec lhkit --help
 ```
 
-`-D` 表示开发依赖，`-w` 表示 workspace 根目录。需要安装到某个子包时，在子包目录执行 `pnpm add -D`，或用 `pnpm --filter 包名 add -D lighthouse-kit@0.3.0`；包名替换为目标子包的 `package.json` 中的 `name`。[pnpm 安装参数](https://pnpm.io/cli/add)
+`-D` 表示开发依赖，`-w` 表示 workspace 根目录。需要安装到某个子包时，在子包目录执行 `pnpm add -D`，或用 `pnpm --filter 包名 add -D lighthouse-kit@0.5.0`；包名替换为目标子包的 `package.json` 中的 `name`。[pnpm 安装参数](https://pnpm.io/cli/add)
 
 本手册后面的 `npx lhkit …`，在 pnpm 项目中可以写为 `pnpm exec lhkit …`。例如初始化使用 `pnpm exec lhkit init`，扫描使用 `pnpm exec lhkit run`。
 
@@ -361,7 +361,7 @@ cp -R node_modules/lighthouse-kit/skills/lighthouse-kit .claude/skills/
 npx skills add wkylin/lighthouse-kit --skill lighthouse-kit
 ```
 
-该安装器要求 Node ≥22.20。默认安装到当前项目，添加 `-g` 则安装到用户目录；需要固定版本时可使用已推送的 Git tag，例如 `wkylin/lighthouse-kit@v0.3.0`。[安装器说明](https://github.com/vercel-labs/skills)
+该安装器要求 Node ≥22.20。默认安装到当前项目，添加 `-g` 则安装到用户目录；需要固定版本时可使用已推送的 Git tag，例如 `wkylin/lighthouse-kit@v0.5.0`。[安装器说明](https://github.com/vercel-labs/skills)
 
 ### 6.2 保持 API 模式关闭
 
@@ -467,9 +467,15 @@ npx lhkit preview session-review
 ```text
 .lhkit/
   runs/first-review/
-    index.html                 总览
+    index.html                 分数、加载指标、内存概况与问题总览
     analysis.json              分析数据
-    pages/...                  各页 Lighthouse 报告
+    pages/.../run-N/lighthouse.* 各次 Lighthouse JSON / HTML 报告
+    pages/.../run-N/memory.json 各次原始内存采集
+    pages/.../run-N/performance.trace.json 加载阶段原始时间线
+    pages/.../run-N/performance.json 主线程统计与函数热点
+    pages/.../run-N/memory.heapsnapshot 完整堆快照（配置开启）
+    pages/.../run-N/heap-summary.json 堆对象与引用路径统计
+    pages/.../summary.json     各次运行与分数、指标、内存中位数
     docs/dev.md                开发版 Markdown
     docs/dev.html              开发版 HTML
     docs/lead.md               负责人版 Markdown
@@ -494,6 +500,111 @@ npx lhkit preview session-review
 `high`、`medium`、`low` 表示模型给出的证据充分程度，不是准确率。工具验证引用确实存在于给出的片段中，但引用存在不等于因果已经证明。Lighthouse 的“估算收益”也不是修改后实际测得的改善。
 
 “沿用此前建议，本次未重新核验”表示这次分析没有得到新的有效建议。不要把它当作对当前源码的新验证。负责人版继续使用真实扫描指标，AI 不会替换分数或制造新测量值。
+
+### 7.1 Performance 指标速查
+
+Chrome DevTools 的 Performance 面板用于录制页面运行过程，定位加载慢、点击卡顿、滚动掉帧、布局跳动，以及内存分配和垃圾回收问题。Lighthouse 的 Performance 分数是一次加载测试的综合评价；查看具体指标和时间线，才能继续定位原因。
+
+通常先看这些指标：
+
+| 指标 | 回答的问题 | 如何理解 |
+|---|---|---|
+| FCP | 页面什么时候开始显示内容？ | 首次出现文字、图片等内容的时间 |
+| LCP | 主要内容什么时候显示出来？ | 良好目标为 **≤2.5 秒**，常受服务器响应、主图加载和渲染等待影响 |
+| INP | 点击、输入后，页面多久给出视觉反馈？ | 良好目标为 **≤200 ms**，适合检查交互卡顿 |
+| TBT | 加载期间主线程被阻塞了多久？ | 累加长任务超过 **50 ms** 的部分；Lighthouse 用它衡量加载阶段的阻塞 |
+| CLS | 页面内容是否意外移动？ | 良好目标为 **≤0.1**，例如图片加载后把按钮挤走；它没有时间单位 |
+| SI | 页面整体显示出来有多快？ | Speed Index，用于评价加载时的视觉进度 |
+| 长任务、Frames | 为什么滚动或动画不流畅？ | 主线程任务超过 **50 ms** 值得检查；**60 Hz** 屏幕每帧预算约 **16.7 ms** |
+| 内存与 GC | 是否分配过多、回收频繁或对象没有释放？ | 看变化趋势及垃圾回收后的保留量 |
+
+**LCP、INP、CLS 是核心网页指标（Core Web Vitals）**。评价真实用户体验时，应分别统计移动端和桌面端，并看第 75 百分位是否达到上述良好目标；单次本地录制不能代表全部用户。
+
+lhkit 常规扫描汇总 **FCP、LCP、TBT、CLS、SI**，多次运行时取各项中位数，并另外展示内存采集和规则发现。当前常规扫描不输出 INP，TBT 也不能代替真实交互的 INP；点击、输入等问题需要在 DevTools 中录制具体交互，或通过真实用户监测收集 INP。
+
+### 7.2 从指标定位问题和优化方向
+
+先分别录制“刷新加载”和“一次明确的卡顿操作”，每段只覆盖相关场景。选中问题附近的小时间段，放大到能看清 Main 轨道中的任务，再用 `Bottom-up` 找自身耗时高的函数、`Call tree` 看调用路径、`Event log` 对照事件顺序。
+
+| 观察到的问题 | 进一步检查 | 优化方向 |
+|---|---|---|
+| FCP / LCP / SI 慢 | 服务器响应、请求瀑布、关键图片发现与下载、资源完成后的渲染等待 | 缓存和压缩、缩短串行请求、优先加载关键图片、减少首屏脚本和数据等待 |
+| TBT 高或交互 INP 差 | Main 长任务中的 JavaScript 热点、事件处理、布局与绘制 | 减少重复计算、拆分大任务、按需加载；独立计算可考虑 Worker |
+| 滚动或动画掉帧 | 反复 Layout / Paint、强制同步布局、大量可见节点 | 合并 DOM 读写、大列表虚拟滚动；动画优先使用 `transform`、`opacity` |
+| CLS 高 | Layout shifts 中的移动元素及触发资源 | 为图片、广告和异步内容预留空间，减少内容上方的意外插入与字体切换引起的位移 |
+| GC 耗时或频率影响交互 | Allocation Sampling 中的分配热点，定时更新和消息处理是否反复创建大对象 | 减少临时大数组、深拷贝和整个列表的重建，按业务时效要求合并界面更新 |
+| 疑似对象未释放 | 重复相同操作后，GC 后的堆、DOM 和监听器数量是否持续增长；堆快照的 Comparison / Retainers | 清理监听器、定时器、订阅和 Observer，管理连接与缓存生命周期 |
+
+堆较高但长期稳定、频繁分配后回落、GC 后保留量持续增长，是不同的现象。单次堆大小、一次 GC 或节点数量不能证明泄漏；lhkit 的内存发现属于风险提示，具体阈值和采集边界见 [内存采集与分析](../README.md#内存采集与分析)。
+
+设备模拟的屏幕尺寸不等于真实手机的 CPU、内存或浏览器引擎表现。比较优化前后时，保持页面、操作、设备和限速条件一致，分别检查用户体验指标与功能回归。
+
+参考：[Chrome Performance 面板](https://developer.chrome.com/docs/devtools/performance/reference)、[Chrome 内存问题分析](https://developer.chrome.com/docs/devtools/memory-problems)、[Core Web Vitals 定义与阈值](https://web.dev/articles/vitals)。
+
+### 7.3 采集时间线与完整堆快照
+
+普通扫描默认保存 Lighthouse 的加载时间线，并在同一条时间线中开启 CPU 函数采样。完整 Memory 堆快照默认关闭；需要对象分布和引用路径时，在已有 `lhkit.config.mjs` 中加入以下字段，保留原有服务、页面等配置：
+
+```js
+profiling: {
+  performance: true,
+  cpuSampling: true,
+  heapSnapshot: true,
+  maxSnapshotBytes: 64 * 1024 * 1024,
+  timeoutMs: 30000,
+},
+```
+
+| 配置 | 默认值 | 作用 |
+|---|---|---|
+| `performance` | `true` | 保存并统计 Lighthouse 加载阶段的原始 trace |
+| `cpuSampling` | `true` | 在时间线中增加函数 CPU 栈采样；关闭后仅按可用的 `FunctionCall` 事件提供有限热点 |
+| `heapSnapshot` | `false` | Lighthouse 和现有内存采样结束后，执行 GC 并采集完整 V8 对象图 |
+| `maxSnapshotBytes` | `67108864`（64 MiB） | 完整堆快照字节上限，最大可配置为 `268435456`（256 MiB） |
+| `timeoutMs` | `30000`（30 秒） | 完整堆快照采集超时 |
+
+CPU 采样与完整快照都会增加开销；多次运行会分别采集并保存。比较前后结果时保持配置和场景一致。完整快照超时、超限或采集失败会在报告中说明，已成功的 Lighthouse 报告仍会生成。
+
+修改配置后新建一轮扫描：
+
+```bash
+npx lhkit run --runs 3 --name profile-001
+npx lhkit preview profile-001
+```
+
+扫描已启动的服务时，将 `run` 换成 `scan`。只需要关闭完整快照时设置 `heapSnapshot: false`；若要同时关闭两类诊断，设置 `performance: false`、`heapSnapshot: false`。
+
+在总览或开发版报告中查看“Performance 时间线与 Memory 堆快照”一节。主线程耗时、长任务、GC、布局／绘制次数，以及对象数、引用边数和浅大小按成功运行的有效标量取中位数；`summary.json` 的 `median.profiling` 和 `analysis.json` 保存这些统计。下方函数热点、对象分布和引用路径来自报告注明编号的一次实际运行，不能将它们当作中位数调用链。负责人版保留汇总和采集范围说明。
+
+函数热点按自身耗时排序，累计耗时可包含子调用。CPU 采样的“记录次数”是观测到的连续栈段数，不是精确调用次数。报告显示生成文件的一基行列位置；source map 提供源文件线索，不保证精确还原源码行号。Lighthouse 结束后的分配采样热点来自另一观测窗口，应与加载期的 CPU 热点分别解读。
+
+堆对象的 `self_size` 表示浅大小，不是 retained size、支配树或可释放收益。报告展示一种从根到对象的引用路径，保守跳过弱引用及 WeakMap 条件引用；未找到路径或达到深度限制时会说明。单个快照只能说明该时刻的对象图，不能证明持续泄漏。原始 trace 和快照可能包含页面运行数据，保存在本地结果目录中。
+
+每次运行目录中的文件用途如下：
+
+| 文件 | 内容与用途 |
+|---|---|
+| `performance.trace.json` | 加载阶段原始时间线，导入 DevTools Performance 查看完整活动 |
+| `performance.json` | 主线程分类耗时、长任务、GC 与有限函数热点 |
+| `memory.heapsnapshot` | 完整 V8 对象图，开启 `heapSnapshot` 且采集成功时生成 |
+| `heap-summary.json` | 对象类型／构造器统计、较大对象、脱离节点和引用路径 |
+
+继续用 DevTools 定位时：
+
+1. 下载或找到报告链接的 `performance.trace.json`，在 DevTools 的 **Performance → Load profile** 中加载。选中问题时间段，通过 Main、Bottom-up、Call tree 和 Event log 检查任务与调用路径。
+2. 在 **Memory → Load** 中加载 `memory.heapsnapshot`。查看 Summary 中的构造器与大小，再选中对象，通过 Retainers 核对保留路径。
+3. 需要判断持续保留时，在相同环境、操作和数据规模下准备前后快照，加载到 Memory 后使用 Comparison 比较。对象 ID 属于各自堆实例；lhkit 每次运行使用新浏览器，不能把不同运行的 ID 当作同一对象的身份。
+
+时间线覆盖本次导航的 renderer 主线程。报告的“阻塞合计”是这个区间内长任务超过 50 ms 的部分之和，不等于 Lighthouse 模拟 TBT，也不测量真实交互 INP。需要分析点击、输入等业务操作时，仍应另外录制对应交互。
+
+已有轮次保存了原始文件时，可重新生成缺失统计和报告：
+
+```bash
+npx lhkit analyze profile-001
+npx lhkit preview profile-001
+```
+
+重新分析不会重新采集页面；显式失败的 `null` 区块不会被旧文件覆盖。没有原始文件的旧轮次需要重新 `run` 或 `scan` 才能获得相应统计。
 
 ## 8 调整分析范围与效率
 
@@ -554,7 +665,7 @@ npx lhkit compare before-001 after-001
 
 | 现象 | 操作 |
 |---|---|
-| pnpm 报 `ERR_PNPM_ADDING_TO_ROOT` | 确认应用是否位于 workspace 根目录；安装到根目录用 `pnpm add -Dw lighthouse-kit@0.3.0`，安装到子包则进入子包目录或指定 `--filter` |
+| pnpm 报 `ERR_PNPM_ADDING_TO_ROOT` | 确认应用是否位于 workspace 根目录；安装到根目录用 `pnpm add -Dw lighthouse-kit@0.5.0`，安装到子包则进入子包目录或指定 `--filter` |
 | npm 报 `EOVERRIDE` | 检查业务项目已有的直接依赖与 `overrides` 是否冲突；先按项目声明的包管理器安装。如确需使用 npm，直接依赖与对应 override 的版本声明必须完全一致，也可使用 `$依赖名` 引用直接依赖的声明 |
 | 找不到配置 | 在业务项目根目录运行，或用 `--config` 指向配置所在目录 |
 | 配置已存在，`init` 报错 | 编辑已有配置；确认要覆盖时才用 `init --force` |

@@ -7,6 +7,7 @@ import { findingsForPage, pageFacts } from './normalize.mjs'
 import { createSourceResolver } from './sourcemap.mjs'
 import { aggregateMemory, memoryForSummary } from '../memory-summary.mjs'
 import { memoryFindingsForPage } from './memory.mjs'
+import { profilingForSummary, restoreRunProfiling } from '../profiling/index.mjs'
 
 async function readJson(file) {
   return JSON.parse(await fs.readFile(file, 'utf8'))
@@ -66,10 +67,20 @@ export async function analyzeRound(roundDir, config) {
       if (representative && !Object.hasOwn(representative, 'memory')) representative.memory = summary.memory
     }
     await restoreRunMemory(roundDir, summary)
+    await restoreRunProfiling(roundDir, summary, config.profiling)
     const memory = memoryForSummary(summary)
     if (memory || Object.hasOwn(summary, 'memory') || Object.hasOwn(summary.median ?? {}, 'memory')) {
       summary.memory = memory
       if (summary.median) summary.median.memory = memory
+    }
+    const profiling = profilingForSummary(summary)
+    if (profiling || Object.hasOwn(summary, 'profiling') || (summary.runs ?? []).some((r) => Object.hasOwn(r, 'profiling'))) {
+      summary.profiling = profiling
+      if (summary.median) summary.median.profiling = profiling
+    }
+    for (const run of summary.runs ?? []) {
+      for (const fn of run.profiling?.performance?.topFunctions ?? []) if (fn.url) fn.source = resolve(fn.url)
+      for (const fn of run.memory?.allocationSampling?.topFunctions ?? []) if (fn.url) fn.source = resolve(fn.url)
     }
     pages.push(summary)
     const findings = memoryFindingsForPage(memory)

@@ -198,6 +198,22 @@ export function normalizeConfig(raw, root, configFile, overrides = {}) {
 
   const smRaw = isObject(raw.sourceMap) ? raw.sourceMap : {}
 
+  if (raw.profiling != null && !isObject(raw.profiling)) fail('profiling 必须是配置对象')
+  const profileRaw = raw.profiling ?? {}
+  for (const key of ['performance', 'cpuSampling', 'heapSnapshot'])
+    if (profileRaw[key] != null && typeof profileRaw[key] !== 'boolean') fail(`profiling.${key} 必须是布尔值`)
+  const profiling = {
+    performance: profileRaw.performance ?? true,
+    cpuSampling: profileRaw.cpuSampling ?? true,
+    heapSnapshot: profileRaw.heapSnapshot ?? false,
+    maxSnapshotBytes: profileRaw.maxSnapshotBytes ?? 64 * 1024 * 1024,
+    timeoutMs: profileRaw.timeoutMs ?? 30000,
+  }
+  if (!Number.isSafeInteger(profiling.maxSnapshotBytes) || profiling.maxSnapshotBytes < 1 || profiling.maxSnapshotBytes > 256 * 1024 * 1024)
+    fail('profiling.maxSnapshotBytes 必须是 1–268435456 的整数（bytes）')
+  if (!Number.isSafeInteger(profiling.timeoutMs) || profiling.timeoutMs < 1 || profiling.timeoutMs > 2147483647)
+    fail('profiling.timeoutMs 必须是 1–2147483647 的整数（毫秒）')
+
   return {
     root,
     configFile,
@@ -213,6 +229,7 @@ export function normalizeConfig(raw, root, configFile, overrides = {}) {
     categories: Array.isArray(raw.categories) && raw.categories.length ? [...raw.categories] : [...DEFAULT_CATEGORIES],
     chromePath: raw.chromePath ?? null,
     sourceMap: { manifest: abs(smRaw.manifest), maps: abs(smRaw.maps) },
+    profiling,
     docs: { audiences: [...audiences], lang: 'zh-CN' },
     ai: {
       enabled: aiRaw.enabled === true,

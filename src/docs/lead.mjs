@@ -1,6 +1,7 @@
 // 负责人版文档：分数、最差页面、与上一轮的变化、问题类别分布、趋势；不含代码细节。
 import { CATEGORY_LABELS, CATEGORY_ORDER } from '../analyze/rules.mjs'
 import { memorySection } from './memory.mjs'
+import { profilingSection } from './profiling.mjs'
 import { TIMEOUT_MARK, VISIT_LABELS, cell, fmtAgentic, fmtCls, fmtMs, fmtS, fmtScore, fmtTime, loadTimedOut, median, redirectMark, signed } from './format.mjs'
 
 const okPages = (a) => a.pages.filter((p) => p.ok && p.median)
@@ -146,6 +147,7 @@ export function renderLeadDoc(analysis, ctx) {
   lines.push(`- 页面：${analysis.pages.length} 个，成功 ${ok}，失败 ${analysis.pages.length - ok}`, '')
   scoresSection(analysis, lines)
   memorySection(analysis, lines, { findings: true })
+  profilingSection(analysis, lines)
   worstSection(analysis, lines)
   compareSection(analysis, ctx, lines)
   categorySection(analysis, lines)

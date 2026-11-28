@@ -1,6 +1,7 @@
 // 开发版文档：问题清单（证据、源码位置、建议），以及各页面要点。
 import { CATEGORY_LABELS } from '../analyze/rules.mjs'
 import { memoryEvidenceLinks, memorySection } from './memory.mjs'
+import { profilingSection } from './profiling.mjs'
 import { PHASE_LABELS, VISIT_LABELS, cell, fmtAgentic, fmtCls, fmtKb, fmtMs, fmtS, fmtScore, fmtTime, isLoadTimeout, loadTimedOut, redirectMark, redirectedTo, reportPath, shortUrl } from './format.mjs'
 
 const link = (summary, text) => `[${text}](../${reportPath(summary)})`
@@ -174,6 +175,7 @@ export function renderDevDoc(analysis) {
   const lines = ['# 性能问题清单（开发版）', '']
   overview(analysis, lines)
   memorySection(analysis, lines)
+  profilingSection(analysis, lines, { details: true })
   findingsSection(analysis, lines)
   pagesSection(analysis, lines)
   aiAppendix(analysis, lines)
