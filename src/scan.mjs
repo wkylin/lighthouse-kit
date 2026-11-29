@@ -13,6 +13,7 @@ import { pageSlug, writeRoundMeta } from './round.mjs'
 import { collectMemoryMetrics } from './memory.mjs'
 import { aggregateMemory } from './memory-summary.mjs'
 import { aggregateProfiling, collectRunProfiling, PROFILING_DEFAULTS } from './profiling/index.mjs'
+import { collectScenarios } from './scenarios/index.mjs'
 
 // Resolve through Lighthouse so this also works with unhoisted dependencies.
 const lighthouseRequire = createRequire(import.meta.resolve('lighthouse'))
@@ -59,10 +60,10 @@ function representativeOf(okRuns) {
 }
 
 /**
- * @param {{config: import('./types.mjs').Config, url: string, dir: string, signal?: AbortSignal, maxWaitForLoad?: number, chromePath?: string}} opts
- * @returns {Promise<{lhr: import('lighthouse').LH.Result, memory: import('./types.mjs').MemoryMetrics|null, profiling:import('./types.mjs').RunProfiling|null}>}
+ * @param {{config: import('./types.mjs').Config, url: string, pagePath: string, dir: string, signal?: AbortSignal, maxWaitForLoad?: number, chromePath?: string}} opts
+ * @returns {Promise<{lhr: import('lighthouse').LH.Result, memory: import('./types.mjs').MemoryMetrics|null, profiling:import('./types.mjs').RunProfiling|null, scenarios:import('./types.mjs').ScenarioResult[]|null}>}
  */
-async function runOnce({ config, url, dir, signal, maxWaitForLoad, chromePath }) {
+async function runOnce({ config, url, pagePath, dir, signal, maxWaitForLoad, chromePath }) {
   const userDataDir = await fs.mkdtemp(path.join(os.tmpdir(), 'lhkit-profile-'))
   let browser
   let page
@@ -175,7 +176,9 @@ async function runOnce({ config, url, dir, signal, maxWaitForLoad, chromePath })
 
     const profiling = result.lhr.runtimeError ? null : await collectRunProfiling({ page, trace: result.artifacts?.Trace, dir, options: profilingOptions, signal })
     for (const error of profiling?.errors ?? []) console.warn(`诊断采集失败，保留 Lighthouse 结果：${error}`)
-    return { lhr: result.lhr, memory, profiling }
+    const scenarios = result.lhr.runtimeError ? null : await collectScenarios({ browser, config, url, pagePath, dir, settings: result.lhr.configSettings, signal })
+    for (const scenario of scenarios ?? []) for (const error of scenario.errors) console.warn(`场景 ${scenario.name}：${error}`)
+    return { lhr: result.lhr, memory, profiling, scenarios }
   } finally {
     signal?.removeEventListener('abort', onAbort)
     // Lighthouse 13.5 leaves parsed traces strongly held by this stack cache.
@@ -218,14 +221,14 @@ export async function scanRound({ config, origin, roundDir, meta, pages, log, si
       const maxRetries = 3
       for (let attempt = 1; attempt <= maxRetries; attempt++) {
         try {
-          const { lhr, memory, profiling } = await runOnce({ config, url, dir: path.join(roundDir, 'pages', slug, `run-${index}`), signal, maxWaitForLoad, chromePath })
+          const { lhr, memory, profiling, scenarios } = await runOnce({ config, url, pagePath: page, dir: path.join(roundDir, 'pages', slug, `run-${index}`), signal, maxWaitForLoad, chromePath })
           lighthouseVersion ||= lhr.lighthouseVersion
           if (lhr.runtimeError) {
             runs.push({ index, ok: false, error: `${lhr.runtimeError.code}：${lhr.runtimeError.message}`, scores: null, metrics: null, warnings: [] })
           } else {
             finalUrl = lhr.finalDisplayedUrl ?? lhr.finalUrl ?? url
             // runWarnings：例如加载超时（照常出分，但结果可能不完整）
-            runs.push({ index, ok: true, error: null, scores: scoresOf(lhr), metrics: metricsOf(lhr), memory, profiling, warnings: [...(lhr.runWarnings ?? [])] })
+            runs.push({ index, ok: true, error: null, scores: scoresOf(lhr), metrics: metricsOf(lhr), memory, profiling, scenarios, warnings: [...(lhr.runWarnings ?? [])] })
           }
           lastError = null
           break

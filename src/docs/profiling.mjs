@@ -72,7 +72,7 @@ function allocationDetails(detail, origin, lines) {
   lines.push('')
 }
 
-function retainingPath(object) {
+export function retainingPath(object) {
   if (object.pathStatus === 'unreachable') return '未找到强引用路径；不能据此认定对象没有被保留'
   if (object.pathStatus === 'depth-limit') return '引用路径超过展示深度限制，请在原始堆快照中继续定位'
   const path = rows(object.retainingPath, 30)

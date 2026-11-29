@@ -257,6 +257,7 @@ export default {
 | `formFactor` | `'mobile'` | 当前仅支持移动端配置 |
 | `categories` | 五类全扫 | `performance`、`accessibility`、`best-practices`、`seo`、`agentic-browsing` |
 | `beforePage` | 无 | `async ({ page, url, warmup }) => {}`，准备登录态或页面状态 |
+| `scenarios` | `true` | 默认键盘焦点探测与 A/B/C 堆快照；数组替换为自定义业务场景，`false` 或 `[]` 关闭 |
 | `sourceMap.manifest` / `sourceMap.maps` | 未设置 | manifest 文件和 source map 目录 |
 | `docs.audiences` | `['dev', 'lead']` | 开发版和负责人版文档 |
 | `outDir` / `keep` | `'.lhkit'` / `'latest'` | 结果目录及未命名完整轮次保留策略；`keep` 也可为正整数 |
@@ -311,6 +312,42 @@ export default {
 打开轮次的 `index.html`，可直接查看内存概况、各页面的规则证据、处理建议和逐次原始数据链接；`analysis.json` 与开发版／负责人版 Markdown、HTML 报告同步包含内存聚合与发现。采集失败、不受支持或无法测量的字段保留为 null，报告显示“–”，不会按 0 参与聚合；全部采集失败会明确显示“无法判断”，没有内存数据的旧轮次仍可分析。内存概况的有效次数表示至少有一项内存数据可用，各字段实际可用次数可能不同。
 
 对已有轮次运行 `npx lhkit analyze <轮次>` 会重新生成总览和两版报告。成功运行的摘要缺少 `memory` 字段时，分析器会读取对应的 `run-N/memory.json` 恢复并聚合；显式 `memory: null` 仍表示采集失败。完全没有原始内存数据的轮次需重新扫描才能获得内存分析。
+
+### 业务交互与重复生命周期
+
+普通 `scan` / `run` **默认启用场景诊断**，不填写 `scenarios` 或设置 `scenarios: true` 都会执行内置 `keyboard-focus`：自动进行 Tab／Shift+Tab 焦点往返，采集 Lighthouse timespan 实验室 INP 和 A/B/C 三份 GC 后堆快照。设置 `scenarios: false` 或 `scenarios: []` 可关闭。
+
+默认探测覆盖键盘焦点交互及其前后的内存变化。Lighthouse 导航分数和 TBT 衡量页面加载；具体按钮点击、表单提交、组件打开／关闭需要用数组替换默认场景，定义实际业务操作：
+
+```js
+scenarios: [{
+  name: 'file-preview',
+  pages: ['/files'],             // 省略则适用于所有扫描页面
+  repeat: 3,                     // 每个测量窗口的完整操作次数，1–50
+  memory: true,                  // 默认 true，false 关闭本场景的 A/B/C 堆快照
+  timeoutMs: 60000,              // 交互、内存阶段各自的总超时
+  run: async ({ page, phase, iteration, signal }) => {
+    await page.click('[data-action="open-preview"]')
+    await (await page.waitForSelector('file-preview')).dispose()
+    await page.keyboard.press('Escape')
+    await page.waitForSelector('file-preview', { hidden: true })
+  },
+}],
+```
+
+每次扫描运行的每个适用场景都使用独立浏览器存储上下文，并重新调用 `beforePage` 准备登录态。回调应完成一次可重复的业务操作并等待更新，内存场景还应恢复组件关闭后的状态；只在授权的测试环境执行具有业务写入效果的操作。释放 `waitForSelector` 等返回的 ElementHandle／JSHandle，避免测试句柄自身保留节点；调试时 `console.log` 或 Console 查询同样可能保留对象。
+
+- 交互阶段使用 Lighthouse **timespan**、手机视口和 DevTools 实际节流，保存实际设置、实验室 INP、时段 TBT，以及同一 INP 事件的输入等待／处理／呈现等待分段。使用 `page.click`、`page.keyboard` 等真实输入；`evaluate` 中的 `element.click()` 不产生可信输入。未观测到 INP 时保留 null，报告显示未知。
+- `memory` 默认 `true`：在另一个独立页面先预热 1 次，采集 GC 后快照 A；执行 `repeat` 次采集 B，再执行同样次数采集 C。同一文档和 HeapProfiler 会话保留对象 ID，筛选数量连续满足 A < B < C、且 A/B 新对象在 C 仍存活的构造器，优先展示包含脱离节点的候选。稳定缓存不会仅因存活被判为持续增长；浏览器性能条目和引擎缓存也可能增长，候选仍需按目标组件通过 Retainers 确认。`profiling.maxSnapshotBytes`、`profiling.timeoutMs` 同样约束每份场景快照；场景的 `memory` 开关独立于导航 `profiling.heapSnapshot`。
+- `phase` 分别为 `interaction`、`warmup`、`memory`；预热 `iteration` 为 0，交互为 1 到 `repeat`，内存为 1 到 `2 × repeat`。每个启用内存的场景共调用回调 `1 + 3 × repeat` 次。阶段超时或扫描中断会关闭其页面并触发 `signal`；单项诊断失败保留已成功的加载结果和其他诊断。
+
+场景最多 20 项，`name` 以字母或数字开头，只包含字母、数字、`_`、`-`，最长 80 字符，且不区分大小写保持唯一。文档导航或刷新会使实验失效；SPA 内同一文档的操作可以使用。独立上下文不会继承导航预热的存储，场景没有首次／回访两种模式，结果不能直接与导航 TBT 混用。
+
+结果保存在各 `run-N/scenarios.json` 和 `run-N/scenarios/<name>/`：交互子目录包含 `lighthouse.json`、`lighthouse.html`、`performance.trace.json`；内存子目录包含 `A.heapsnapshot`、`B.heapsnapshot`、`C.heapsnapshot`。总览与两版报告展示相应证据；`analyze` 可恢复缺失的内联场景字段，显式 null 不被旧文件覆盖。
+
+`compare` 独立比较实验室 INP／时段 TBT；场景回调文本、重复次数或节流设置不同会跳过对比。回调指纹不能识别闭包变量或外部函数的变化，需自行保持场景、数据和环境一致。对象 ID 只在同一场景的 A/B/C 中比较，不跨扫描运行或轮次比较。
+
+实验室 INP 只代表已执行的操作。线上应结合 `web-vitals` 或 CrUX 最近 28 天真实访问的 p75 验证，不能将导航提分或一次场景通过等同于线上体验问题已经解决。方法依据：[加载评分与交互响应](https://agustinbarrientos.com/writing/senior-eye/lighthouse-score-doesnt-mean-faster-interface)、[三份堆快照与引用链](https://agustinbarrientos.com/writing/senior-eye/memory-leak-removed-component)。
 
 ### Performance 时间线与完整堆快照
 

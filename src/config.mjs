@@ -3,6 +3,7 @@ import fs from 'node:fs'
 import path from 'node:path'
 import { pathToFileURL } from 'node:url'
 import { slugKey } from './slug.mjs'
+import { DEFAULT_SCENARIOS } from './scenarios/defaults.mjs'
 
 export class ConfigError extends Error {
   constructor(message) {
@@ -152,6 +153,31 @@ export function normalizeConfig(raw, root, configFile, overrides = {}) {
   const formFactor = raw.formFactor ?? 'mobile'
   if (formFactor !== 'mobile') fail("第一版只支持 formFactor: 'mobile'")
   if (raw.beforePage != null && typeof raw.beforePage !== 'function') fail('beforePage 必须是函数')
+  if (raw.scenarios != null && typeof raw.scenarios !== 'boolean' && (!Array.isArray(raw.scenarios) || raw.scenarios.length > 20))
+    fail('scenarios 必须是布尔值或最多 20 项的数组')
+  const useDefaultScenarios = raw.scenarios == null || raw.scenarios === true
+  const scenarioList = useDefaultScenarios ? DEFAULT_SCENARIOS : raw.scenarios === false ? [] : raw.scenarios
+  const scenarioNames = new Set()
+  const scenarios = scenarioList.map((scenario) => {
+    if (!isObject(scenario)) fail('scenarios 中的每项必须是配置对象')
+    if (typeof scenario.name !== 'string' || !/^[a-zA-Z0-9][a-zA-Z0-9_-]{0,79}$/.test(scenario.name))
+      fail('scenario.name 必须以字母或数字开头，只包含字母、数字、_、-，最长 80 字符')
+    const nameKey = scenario.name.toLowerCase()
+    if (scenarioNames.has(nameKey)) fail(`scenario.name 不能重复：${scenario.name}`)
+    scenarioNames.add(nameKey)
+    if (typeof scenario.run !== 'function') fail(`scenario ${scenario.name} 的 run 必须是函数`)
+    if (scenario.pages != null) {
+      if (!Array.isArray(scenario.pages) || !scenario.pages.length) fail('scenario.pages 必须是非空页面路径数组')
+      checkPages(scenario.pages)
+    }
+    if (scenario.memory != null && typeof scenario.memory !== 'boolean') fail('scenario.memory 必须是布尔值')
+    const repeat = scenario.repeat ?? 3
+    if (!Number.isSafeInteger(repeat) || repeat < 1 || repeat > 50) fail('scenario.repeat 必须是 1–50 的整数')
+    const timeoutMs = scenario.timeoutMs ?? 60000
+    if (!Number.isSafeInteger(timeoutMs) || timeoutMs < 1 || timeoutMs > 2147483647) fail('scenario.timeoutMs 必须是 1–2147483647 的整数（毫秒）')
+    return { name: scenario.name, run: scenario.run, pages: scenario.pages ? [...scenario.pages] : null, repeat, memory: scenario.memory ?? true, timeoutMs,
+      scope: useDefaultScenarios ? 'keyboard-focus' : 'business' }
+  })
   const keep = raw.keep ?? 'latest'
   if (keep !== 'latest' && !(Number.isInteger(keep) && keep > 0)) fail("keep 只能是 'latest' 或正整数")
 
@@ -223,6 +249,7 @@ export function normalizeConfig(raw, root, configFile, overrides = {}) {
     pages: [...pages],
     crawl,
     beforePage: raw.beforePage ?? null,
+    scenarios,
     runs,
     visit,
     formFactor,

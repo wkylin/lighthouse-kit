@@ -2,6 +2,7 @@
 import { CATEGORY_LABELS } from '../analyze/rules.mjs'
 import { memoryEvidenceLinks, memorySection } from './memory.mjs'
 import { profilingSection } from './profiling.mjs'
+import { scenariosSection } from './scenarios.mjs'
 import { PHASE_LABELS, VISIT_LABELS, cell, fmtAgentic, fmtCls, fmtKb, fmtMs, fmtS, fmtScore, fmtTime, isLoadTimeout, loadTimedOut, redirectMark, redirectedTo, reportPath, shortUrl } from './format.mjs'
 
 const link = (summary, text) => `[${text}](../${reportPath(summary)})`
@@ -174,6 +175,7 @@ function aiAppendix(a, lines) {
 export function renderDevDoc(analysis) {
   const lines = ['# 性能问题清单（开发版）', '']
   overview(analysis, lines)
+  scenariosSection(analysis, lines, { details: true })
   memorySection(analysis, lines)
   profilingSection(analysis, lines, { details: true })
   findingsSection(analysis, lines)

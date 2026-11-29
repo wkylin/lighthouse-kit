@@ -20,6 +20,8 @@ test('the template is typed for editors without importing anything, and loads as
   assert.ok(!/^import /m.test(text), 'works with npx too, when lighthouse-kit is not installed in the project')
   const config = await loadConfig(dir)
   assert.equal(config.serve.mode, 'static')
+  assert.equal(config.scenarios[0].name, 'keyboard-focus')
+  assert.equal(config.scenarios[0].memory, true)
   assert.deepEqual(config.profiling, { performance: true, cpuSampling: true, heapSnapshot: true, maxSnapshotBytes: 134217728, timeoutMs: 60000 })
 })
 

@@ -2,6 +2,7 @@
 import { CATEGORY_LABELS, CATEGORY_ORDER } from '../analyze/rules.mjs'
 import { memorySection } from './memory.mjs'
 import { profilingSection } from './profiling.mjs'
+import { scenariosSection } from './scenarios.mjs'
 import { TIMEOUT_MARK, VISIT_LABELS, cell, fmtAgentic, fmtCls, fmtMs, fmtS, fmtScore, fmtTime, loadTimedOut, median, redirectMark, signed } from './format.mjs'
 
 const okPages = (a) => a.pages.filter((p) => p.ok && p.median)
@@ -146,6 +147,7 @@ export function renderLeadDoc(analysis, ctx) {
   lines.push(`- 方式：Lighthouse ${r.lighthouseVersion}，手机模式，${VISIT_LABELS[r.visit] ?? r.visit}，每页 ${r.runs} 次`)
   lines.push(`- 页面：${analysis.pages.length} 个，成功 ${ok}，失败 ${analysis.pages.length - ok}`, '')
   scoresSection(analysis, lines)
+  scenariosSection(analysis, lines)
   memorySection(analysis, lines, { findings: true })
   profilingSection(analysis, lines)
   worstSection(analysis, lines)

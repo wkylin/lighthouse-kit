@@ -259,6 +259,7 @@ Page arguments must start with `/`. They replace the configured page selection a
 | `formFactor` | `'mobile'` | Only the mobile configuration is currently supported |
 | `categories` | All five categories | `performance`, `accessibility`, `best-practices`, `seo`, `agentic-browsing` |
 | `beforePage` | None | `async ({ page, url, warmup }) => {}` to prepare login or page state |
+| `scenarios` | `true` | Default keyboard focus probe and A/B/C heaps; an array replaces it with business scenarios, `false` or `[]` disables it |
 | `sourceMap.manifest` / `sourceMap.maps` | Unset | Manifest file and source map directory |
 | `docs.audiences` | `['dev', 'lead']` | Developer and lead reports |
 | `outDir` / `keep` | `'.lhkit'` / `'latest'` | Output directory and retention of unnamed full rounds; `keep` also accepts a positive integer |
@@ -313,6 +314,42 @@ Allocation sampling uses a 32 KiB interval by default. Its sample rate is a prox
 The round's `index.html` shows memory aggregates, evidence for each affected page, advice, and links to each run's raw data. `analysis.json` and both developer and lead Markdown/HTML reports include the same memory aggregates and findings. Failed, unsupported, or unmeasurable values stay null and appear as “–”; they are excluded from medians rather than treated as zero. If collection produces no valid data, reports explicitly say the result cannot be assessed. Older rounds without memory data remain analyzable. The valid run count means at least one memory value was available; individual fields may have fewer observations.
 
 Run `npx lhkit analyze <round>` to regenerate the overview and configured reports. For successful runs whose summaries lack a `memory` field, the analyzer restores data from the corresponding `run-N/memory.json` before aggregation; an explicit `memory: null` still means collection failed. Rounds with no raw memory data require a new scan for memory analysis.
+
+### Business interactions and repeated lifecycles
+
+Scenario diagnostics are **enabled by default** for `scan` / `run`. Omitting `scenarios` or setting it to `true` runs the built-in `keyboard-focus` scenario: forward/backward Tab focus traversal, Lighthouse timespan lab INP, and three GC heap snapshots A/B/C. Set `scenarios: false` or `scenarios: []` to disable them.
+
+The default probe covers keyboard focus interaction and its associated memory changes. Navigation scores and loading TBT do not establish faster clicks after loading. To measure particular buttons, form submissions, or component open/close lifecycles, replace the default with business callbacks:
+
+```js
+scenarios: [{
+  name: 'file-preview',
+  pages: ['/files'],
+  repeat: 3,
+  memory: true,
+  timeoutMs: 60000,
+  run: async ({ page, phase, iteration, signal }) => {
+    await page.click('[data-action="open-preview"]')
+    await (await page.waitForSelector('file-preview')).dispose()
+    await page.keyboard.press('Escape')
+    await page.waitForSelector('file-preview', { hidden: true })
+  },
+}],
+```
+
+Each applicable scenario runs per scan repetition. Its interaction and memory phases use separate storage contexts and call `beforePage` again for authentication. Complete one repeatable operation, await its effects, and return to the closed state for lifecycle checks. Dispose ElementHandles/JSHandles returned by `waitForSelector` and similar APIs: test handles can retain closed nodes themselves, as can objects logged or queried in DevTools Console. Business writes belong in an authorized test environment.
+
+The interaction phase records Lighthouse **timespan** lab INP, timespan TBT and input/processing/presentation attribution from the same INP event, using mobile emulation and actual DevTools throttling. Raw settings and traces are saved. Use trusted input through `page.click` or `page.keyboard`; `element.click()` inside `evaluate` is synthetic. Missing INP stays null, never zero. These measurements differ from simulated navigation TBT and CrUX's rolling 28-day field p75.
+
+With `memory: true` (the default for every scenario), a separate page performs one warmup cycle, takes GC snapshot A, performs `repeat` cycles for B, then another `repeat` for C. Set `memory: false` to disable that phase for a custom scenario. One HeapProfiler session preserves object IDs. Candidates require continued constructor growth A < B < C and objects allocated between A/B surviving C; groups containing detached nodes appear first. A stable cache is not flagged solely for surviving. Browser performance entries and engine caches can also grow: filter the raw snapshots for the component and check Retainers to establish the actual retaining cause. Shallow size is not retained size or recoverable memory.
+
+`repeat` defaults to 3 (1–50). `phase` is `interaction`, `warmup`, or `memory`; `iteration` is 0 for warmup, 1 through `repeat` for interaction, and 1 through `2 × repeat` for memory. Enabling memory invokes the callback `1 + 3 × repeat` times in total. `timeoutMs` defaults to 60000 for each entire phase, including navigation and collection; aborts close its context and trigger `signal`. Existing heap byte/time limits apply to each snapshot. Scenario memory is independent of navigation `profiling.heapSnapshot`. Diagnostic failure preserves successful navigation and other diagnostics.
+
+At most 20 scenarios are allowed. Names are unique ignoring case, start with a letter or digit, contain only letters, digits, `_`, `-`, and have at most 80 characters. Omit `pages` to target all scanned pages. Document replacement/reload invalidates the experiment. Storage from navigation warmup is not inherited; scenario results have no first/repeat-visit mode.
+
+Results live in `run-N/scenarios.json` and `run-N/scenarios/<name>/`: `interaction/` contains `lighthouse.json`, `lighthouse.html`, `performance.trace.json`; `memory/` contains `A.heapsnapshot`, `B.heapsnapshot`, `C.heapsnapshot`. All reports show scenario evidence. `analyze` restores missing inline fields without overriding explicit nulls. `compare` separately compares lab INP and timespan TBT, withholding deltas when callback fingerprints, repeats or throttling differ. Fingerprints cannot detect changed closure data or external helpers: keep these and the environment consistent. Object IDs are never compared across scan runs or rounds.
+
+Background: [navigation scores versus interaction response](https://agustinbarrientos.com/writing/senior-eye/lighthouse-score-doesnt-mean-faster-interface) and [three heap snapshots with Retainers](https://agustinbarrientos.com/writing/senior-eye/memory-leak-removed-component).
 
 ### Performance traces and full heap snapshots
 

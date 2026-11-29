@@ -20,6 +20,16 @@ test('invalid profiling controls fail before starting Chrome', () => {
     assert.throws(() => norm({ serve: { url: 'https://x.test' }, pages: ['/'], profiling }), ConfigError)
 })
 
+test('direct URL scans enable default scenarios without creating a config file', async () => {
+  const root = await fs.mkdtemp(path.join(os.tmpdir(), 'lhkit-default-probe-config-'))
+  try {
+    const config = await loadConfig(root, { url: 'https://x.test' })
+    assert.equal(config.configFile, null)
+    assert.equal(config.scenarios[0].name, 'keyboard-focus')
+    assert.equal(config.scenarios[0].memory, true)
+  } finally { await fs.rm(root, { recursive: true, force: true }) }
+})
+
 test('AI providers supply defaults while advanced controls can be overridden', () => {
   const base = { serve: { url: 'https://x.test' }, pages: ['/'] }
   for (const [provider, model, apiKeyEnv, baseURL] of [

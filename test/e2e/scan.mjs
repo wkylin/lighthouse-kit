@@ -41,7 +41,8 @@ const silent = { info() {}, warn() {} }
 
 async function setup(raw, pages) {
   const root = await fs.mkdtemp(path.join(os.tmpdir(), 'lhkit-scan-'))
-  const config = normalizeConfig({ serve: { url: 'http://unused' }, pages, ...raw }, root, path.join(root, 'lhkit.config.mjs'))
+  // 本组只验证导航的缓存、预热和 hooks；默认场景由 scenarios.mjs 单独验证。
+  const config = normalizeConfig({ serve: { url: 'http://unused' }, pages, scenarios: false, ...raw }, root, path.join(root, 'lhkit.config.mjs'))
   const round = await createRound(config.outDir, { name: null, partial: false, pagesRequested: pages })
   return { config, round }
 }

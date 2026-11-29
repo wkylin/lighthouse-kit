@@ -8,6 +8,7 @@ import { createSourceResolver } from './sourcemap.mjs'
 import { aggregateMemory, memoryForSummary } from '../memory-summary.mjs'
 import { memoryFindingsForPage } from './memory.mjs'
 import { profilingForSummary, restoreRunProfiling } from '../profiling/index.mjs'
+import { restoreRunScenarios } from '../scenarios/summary.mjs'
 
 async function readJson(file) {
   return JSON.parse(await fs.readFile(file, 'utf8'))
@@ -68,6 +69,7 @@ export async function analyzeRound(roundDir, config) {
     }
     await restoreRunMemory(roundDir, summary)
     await restoreRunProfiling(roundDir, summary, config.profiling)
+    await restoreRunScenarios(roundDir, summary)
     const memory = memoryForSummary(summary)
     if (memory || Object.hasOwn(summary, 'memory') || Object.hasOwn(summary.median ?? {}, 'memory')) {
       summary.memory = memory

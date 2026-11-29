@@ -50,6 +50,11 @@ ${serve}  // serve: { url: 'https://staging.example.com' },
   // https: { enabled: true, port: 4443 },          // HTTP/2 + 自签证书的前置代理，贴近线上
   pages: ['/'],
   // beforePage: async ({ page, url, warmup }) => {},  // 打开每页前的准备（写 sessionStorage、登录态等）
+  scenarios: true,  // 默认执行键盘焦点往返探测与 A/B/C 堆快照；false 关闭
+  // 自定义业务操作时用数组替换 true；每个场景的 memory 也默认 true。
+  // scenarios: [{ name: 'preview', pages: ['/files'], repeat: 3,
+  //   run: async ({ page }) => { /* 完成一次打开/关闭操作，用 page.click 等真实输入并等待更新 */ },
+  // }],  // 实验室 INP 与 A/B/C 生命周期堆快照；业务操作会执行多次
   // runs: 3,                                        // 每页次数，取中位数
   // visit: 'repeat',                                // 'first' 首次访问（默认）；'repeat' 回访
   // sourceMap: { manifest: 'dist/.vite/manifest.json', maps: 'dist' },

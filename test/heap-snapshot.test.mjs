@@ -187,6 +187,17 @@ test('snapshot byte limits count UTF-8 bytes and clean partial output even if mo
   assert.equal(calls.at(-1).method, 'detach')
 })
 
+test('continuous snapshots keep an externally owned HeapProfiler session alive to preserve object IDs', async (t) => {
+  const { dir, file } = await destination(t)
+  const raw = JSON.stringify(graphFixture())
+  const { page, client, calls } = mockPage(async (client) => client.emit('HeapProfiler.addHeapSnapshotChunk', { chunk: raw }))
+  await captureFullHeapSnapshot(page, { file, session: client })
+  await captureFullHeapSnapshot(page, { file: path.join(dir, 'second.heapsnapshot'), session: client })
+  assert.equal(calls.filter(call => call.method === 'HeapProfiler.takeHeapSnapshot').length, 2)
+  assert.ok(!calls.some(call => call.method === 'detach'))
+  assert.equal(client.listenerCount('HeapProfiler.addHeapSnapshotChunk'), 0)
+})
+
 test('timeout releases a hanging CDP capture and removes its partial file', async (t) => {
   const { dir, file } = await destination(t)
   const { page, client, calls } = mockPage(async (client) => {

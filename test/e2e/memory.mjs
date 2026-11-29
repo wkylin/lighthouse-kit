@@ -28,7 +28,7 @@ forceLayout();</script></body></html>`
   stackTraceForEventInTrace.set = function (...args) { cacheWrites++; return originalSet.apply(this, args) }
   try {
     const origin = `http://localhost:${server.address().port}`
-    const config = normalizeConfig({ serve: { url: origin }, pages: ['/'], runs: 3, beforePage: async () => observed.push(stackTraceForEventInTrace.size) }, root, path.join(root, 'lhkit.config.mjs'))
+    const config = normalizeConfig({ serve: { url: origin }, pages: ['/'], scenarios: false, runs: 3, beforePage: async () => observed.push(stackTraceForEventInTrace.size) }, root, path.join(root, 'lhkit.config.mjs'))
     const round = await createRound(config.outDir, { name: null, partial: false, pagesRequested: ['/'] })
     const result = await scanRound({ config, origin, roundDir: round.dir, meta: round.meta, pages: ['/'], log: { info() {} } })
     assert.ok(result.pages[0].runs.every(run => run.ok), 'all three real Lighthouse scans must finish')

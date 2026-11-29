@@ -85,3 +85,31 @@ test('different run counts and partial or interrupted rounds are flagged', async
   const warning = (await compareRounds(out, 'one', 'three')).md.split('\n').find((l) => l.startsWith('> 注意'))
   for (const word of ['每页次数', '部分页面', '中断']) assert.ok(warning?.includes(word), word)
 })
+
+test('interaction deltas are separate from score changes and incompatible scenarios are not compared', async () => {
+  const out = await fs.mkdtemp(path.join(os.tmpdir(), 'lhkit-compare-scenarios-'))
+  try {
+    await round(out, 'base', { '/a': { perf: 69, lcp: 2000, tbt: 3880 } })
+    await round(out, 'new', { '/a': { perf: 99, lcp: 2000, tbt: 0 } })
+    const files = ['base', 'new'].map(id => path.join(out, 'runs', id, 'pages', 'a', 'summary.json'))
+    const attach = async (file, inp, multiplier = 4) => {
+      const page = JSON.parse(await fs.readFile(file, 'utf8'))
+      page.runs = [{ index: 1, ok: true, scenarios: [{ name: 'cart', repeat: 3, memoryRequested: false, definitionHash: 'same', errors: [], memory: null,
+        interaction: { inp, tbt: 0, cls: 0, settings: { throttlingMethod: 'devtools', throttling: { cpuSlowdownMultiplier: multiplier } } } }] }]
+      await fs.writeFile(file, JSON.stringify(page))
+    }
+    await attach(files[0], 328)
+    await attach(files[1], 48)
+    const { md } = await compareRounds(out, 'base', 'new')
+    assert.ok(md.includes('328 ms → 48 ms | -280 ms'))
+    assert.ok(md.includes('不能证明加载后的点击变快'))
+    await attach(files[1], null)
+    const unknown = (await compareRounds(out, 'base', 'new')).md
+    assert.ok(unknown.includes('328 ms → – | –'))
+    assert.ok(unknown.includes('未知值未作为 0 比较'))
+    await attach(files[1], 48, 1)
+    const incompatible = (await compareRounds(out, 'base', 'new')).md
+    assert.ok(incompatible.includes('节流设置不同，未对比'))
+    assert.ok(!incompatible.includes('328 ms → 48 ms'))
+  } finally { await fs.rm(out, { recursive: true, force: true }) }
+})

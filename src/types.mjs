@@ -4,7 +4,7 @@
 /** @typedef {{ mode: ServeMode, command?: string, url?: string, static?: string, port: number, readyPath: string, proxy: Record<string,string>, timeoutMs: number }} ServeConfig */
 /** @typedef {{ root: string, configFile: string|null, build: {command: string, env: Record<string,string>}|null, serve: ServeConfig,
  *   https: {enabled: boolean, port: number}, pages: string[], crawl: {enabled: boolean, maxPages: number, maxDepth: number, timeoutMs: number}, beforePage: ((ctx:{page:any, url:string, warmup:boolean}) => Promise<void>)|null,
- *   runs: number, visit: 'first'|'repeat', formFactor: 'mobile', categories: string[], chromePath: string|null,
+ *   scenarios: (import('../types/index.d.ts').ScenarioConfig & {scope:'keyboard-focus'|'business'})[], runs: number, visit: 'first'|'repeat', formFactor: 'mobile', categories: string[], chromePath: string|null,
  *   sourceMap: {manifest: string|null, maps: string|null}, profiling:{performance:boolean,cpuSampling:boolean,heapSnapshot:boolean,maxSnapshotBytes:number,timeoutMs:number}, docs: {audiences: ('dev'|'lead')[], lang: 'zh-CN'},
  *   ai: {enabled: boolean, provider: import('../types/index.d.ts').AiProvider, model: string, apiKeyEnv: string, baseURL: string|null,
  *     responseFormat: 'auto'|'json-schema'|'json'|'text', timeoutMs: number, maxRetries: number, maxTokens: number,
@@ -26,6 +26,9 @@
 /** @typedef {{version:1,nodeCount:number,edgeCount:number,totalSelfSize:number,detachedNodeCount:number,typeStats:{type:string,count:number,selfSize:number}[],topConstructors:{name:string,type:string,count:number,selfSize:number}[],largestObjects:HeapObjectProfile[],detachedNodes:HeapObjectProfile[],capturedAt:string,artifact?:string}} HeapSnapshotProfile */
 /** @typedef {{performance:PerformanceProfile|null,heapSnapshot:HeapSnapshotProfile|null,errors:string[],requested?:{performance:boolean,heapSnapshot:boolean}} RunProfiling */
 /** @typedef {{runs:number,performance:({runs:number}&Record<string,number|null>)|null,heapSnapshot:({runs:number}&Record<string,number|null>)|null}} ProfilingSummary */
+/** @typedef {{name:string,scope?:'keyboard-focus'|'business',repeat:number,memoryRequested:boolean,definitionHash:string,
+ * interaction:{inp:number|null,tbt:number|null,cls:number|null,breakdown:{inputDelay:number,processingDuration:number,presentationDelay:number}|null,settings:object,warnings:string[]}|null,
+ * memory:{checkpoints:{name:string,nodeCount:number,totalSelfSize:number,detachedNodeCount:number}[],comparison:{survivorCount:number,growingCount:number,growing:object[]},finalHeap:HeapSnapshotProfile}|null,errors:string[]}} ScenarioResult */
 /** 仅含数值中位数，原始时间轴、热点、节点列表及时间戳仍在 runs[].memory。 */
 /** @typedef {{ runs:number,
  *   heapSnapshot:{usedJsHeapSize:number|null,totalJsHeapSize:number|null,jsHeapSizeLimit:number|null,heapUsageRatio:number|null}|null,
@@ -33,7 +36,7 @@
  *   allocationSampling:{samplingInterval:number|null,duration:number|null,sampleCount:number|null,totalAllocatedBytes:number|null,allocationRate:number|null,allocationBytesPerSecond:number|null}|null,
  *   detachedElements:{detachedCount:number|null,detachedMemory:number|null}|null }} MemorySummary */
 /** warnings：Lighthouse 的 runWarnings（例如加载超时），各次去重合并；旧轮次的 summary 没有这一项。 */
-/** @typedef {{ page:string, slug:string, ok:boolean, error:string|null, finalUrl:string|null, warnings?:string[], runs:{index:number, ok:boolean, error:string|null, scores:Scores|null, metrics:Metrics|null, memory?:MemoryMetrics|null, profiling?:RunProfiling|null, warnings?:string[]}[], representative:number|null, median:{scores:Scores, metrics:Metrics, memory?:MemorySummary|null, profiling?:ProfilingSummary|null}|null, memory?:MemorySummary|MemoryMetrics|null, profiling?:ProfilingSummary|null }} PageSummary */
+/** @typedef {{ page:string, slug:string, ok:boolean, error:string|null, finalUrl:string|null, warnings?:string[], runs:{index:number, ok:boolean, error:string|null, scores:Scores|null, metrics:Metrics|null, memory?:MemoryMetrics|null, profiling?:RunProfiling|null, scenarios?:ScenarioResult[]|null, warnings?:string[]}[], representative:number|null, median:{scores:Scores, metrics:Metrics, memory?:MemorySummary|null, profiling?:ProfilingSummary|null}|null, memory?:MemorySummary|MemoryMetrics|null, profiling?:ProfilingSummary|null }} PageSummary */
 /** @typedef {{ id:string, name:string|null, partial:boolean, pagesRequested:string[], origin:string, startedAt:string, finishedAt:string|null,
  *   status:'running'|'complete'|'failed-pages'|'aborted', failedPages:string[], lighthouseVersion:string, visit:string, formFactor:string, runs:number,
  *   git:{commit:string, dirty:boolean}|null, buildFingerprint:string|null,

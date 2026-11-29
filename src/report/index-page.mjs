@@ -4,6 +4,7 @@ import path from 'node:path'
 import { PAGE_CSS, markdownToHtmlFragment } from '../docs/html.mjs'
 import { memorySection } from '../docs/memory.mjs'
 import { profilingSection } from '../docs/profiling.mjs'
+import { scenariosSection } from '../docs/scenarios.mjs'
 import { VISIT_LABELS, fmtAgentic, fmtTime, median, redirectedTo, reportPath } from '../docs/format.mjs'
 
 const esc = (s) => String(s ?? '').replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c])
@@ -51,6 +52,9 @@ export function writeIndex(roundDir, analysis, audiences = ['dev', 'lead']) {
   const profilingLines = []
   profilingSection(analysis, profilingLines, { details: true, basePath: '.' })
   const profilingHtml = markdownToHtmlFragment(profilingLines.join('\n'))
+  const scenarioLines = []
+  scenariosSection(analysis, scenarioLines, { details: true, basePath: '.' })
+  const scenarioHtml = markdownToHtmlFragment(scenarioLines.join('\n'))
   const html = `<!doctype html>
 <html lang="zh-CN"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <title>${esc(title)}</title>
@@ -80,6 +84,7 @@ ${lines.join('\n')}
 <tfoot><tr><td class="page">中位数</td>${row('中位数', medScores, medMetrics)}</tr></tfoot>
 </table></div>
 <p class="hint">按性能分从低到高排列。颜色按 Lighthouse 手机端阈值：绿＝好，橙＝需改进，红＝差。“→”表示页面被重定向到的地址（例如未登录时跳到登录页）。</p>
+<section class="profiling" aria-label="业务交互与生命周期分析">${scenarioHtml}</section>
 ${memoryHtml ? `<section class="memory" aria-label="内存分析">\n${memoryHtml}</section>` : ''}
 ${profilingHtml ? `<section class="profiling" aria-label="时间线与堆快照分析">\n${profilingHtml}</section>` : ''}
 </main></body></html>

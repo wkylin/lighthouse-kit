@@ -4,10 +4,14 @@ import path from 'node:path'
 import { markdownToHtmlPage } from './docs/html.mjs'
 import { VISIT_LABELS, cell, fmtCls, fmtMs, fmtS, fmtScore, fmtTime, median, redirectedTo, signed } from './docs/format.mjs'
 import { pageSlug, readRoundMeta, resolveRound } from './round.mjs'
+import { restoreRunScenarios, scenarioSignature, scenarioSummariesForPage } from './scenarios/summary.mjs'
+import { NAVIGATION_SCOPE } from './docs/scenarios.mjs'
 
 async function readSummary(dir, page) {
   try {
-    return JSON.parse(await fs.readFile(path.join(dir, 'pages', pageSlug(page), 'summary.json'), 'utf8'))
+    const summary = JSON.parse(await fs.readFile(path.join(dir, 'pages', pageSlug(page), 'summary.json'), 'utf8'))
+    await restoreRunScenarios(dir, summary)
+    return summary
   } catch {
     return null
   }
@@ -51,6 +55,36 @@ function row(name, x, y) {
 
 const flat = (m) => ({ perf: m.scores.perf, lcp: m.metrics.lcp, tbt: m.metrics.tbt, cls: m.metrics.cls })
 
+function compareScenarios(pairs, lines) {
+  lines.push('## 业务交互对比', '', NAVIGATION_SCOPE, '')
+  const rows = []
+  const notes = []
+  for (const { page, sa, sb } of pairs) {
+    const a = new Map(scenarioSummariesForPage(sa).map((row) => [row.name, row]))
+    const b = new Map(scenarioSummariesForPage(sb).map((row) => [row.name, row]))
+    for (const name of new Set([...a.keys(), ...b.keys()])) {
+      const x = a.get(name)
+      const y = b.get(name)
+      const label = `${cell(page)} · ${cell(name)}`
+      if (!x?.interactionDetail || !y?.interactionDetail) {
+        notes.push(`${label}：有一轮未获得交互测量，无法对比。`)
+        continue
+      }
+      if (!x.compatible || !y.compatible || scenarioSignature(x.interactionDetail.result) !== scenarioSignature(y.interactionDetail.result)) {
+        notes.push(`${label}：场景定义、重复次数或节流设置不同，未对比。`)
+        continue
+      }
+      const delta = (p, q) => p == null || q == null ? '–' : `${signed(q - p)} ms`
+      rows.push(`| ${label} | ${fmtMs(x.inp)} → ${fmtMs(y.inp)} | ${delta(x.inp, y.inp)} | ${fmtMs(x.tbt)} → ${fmtMs(y.tbt)} | ${delta(x.tbt, y.tbt)} |`)
+      if (x.inp == null || y.inp == null) notes.push(`${label}：有一轮没有可用 INP，未知值未作为 0 比较。`)
+    }
+  }
+  if (rows.length) lines.push('| 页面 · 场景 | 实验室 INP | 变化 | 时段 TBT | 变化 |', '|---|---|---|---|---|', ...rows, '')
+  else if (!notes.length) lines.push('两轮没有业务交互测量，无法从加载分数变化判断点击是否改善。', '')
+  for (const note of notes) lines.push(`- ${note}`)
+  lines.push('', '内存对象 ID 不跨扫描轮次比较；请分别查看两轮场景的 A/B/C 趋势和 Retainers，确认相同生命周期下的保留行为。', '')
+}
+
 /**
  * @param {string} outDir
  * @param {string} a 轮次名称或目录（基准）
@@ -66,12 +100,14 @@ export async function compareRounds(outDir, a, b) {
   const notes = [...(diff.length ? [`两轮的${diff.join('、')}不同，分数不能直接比较`] : []), ...caveats(metaA), ...caveats(metaB)]
   if (notes.length) lines.push(`> 注意：${notes.join('；')}。`, '')
   const both = []
+  const scenarioPairs = []
   const failed = []
   for (const page of metaA.pagesRequested.filter((p) => metaB.pagesRequested.includes(p))) {
     const [sa, sb] = [await readSummary(dirA, page), await readSummary(dirB, page)]
     if (sa?.ok && sa.median && sb?.ok && sb.median) {
       const to = redirectedTo(sb, metaB.origin) ?? redirectedTo(sa, metaA.origin)
       both.push({ page: to ? `${page}（跳转到 ${to}）` : page, x: flat(sa.median), y: flat(sb.median) })
+      scenarioPairs.push({ page, sa, sb })
     }
     else failed.push(page)
   }
@@ -90,6 +126,8 @@ export async function compareRounds(outDir, a, b) {
   if (onlyA.length) lines.push(`- 只在 ${la} 中：${onlyA.join('、')}`)
   if (onlyB.length) lines.push(`- 只在 ${lb} 中：${onlyB.join('、')}`)
   if (failed.length) lines.push(`- 有一轮扫描失败、未对比：${failed.join('、')}`)
+  lines.push('')
+  compareScenarios(scenarioPairs, lines)
   const md = `${lines.join('\n').replace(/\n{3,}/g, '\n\n').trimEnd()}\n`
   const dir = path.join(outDir, 'compare')
   await fs.mkdir(dir, { recursive: true })

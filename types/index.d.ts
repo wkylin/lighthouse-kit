@@ -58,6 +58,32 @@ export interface BeforePageContext {
 
 export type AiProvider = 'anthropic' | 'openai' | 'deepseek' | 'openai-compatible'
 
+export interface ScenarioContext {
+  page: Page
+  url: string
+  /** interaction 测量真实输入；memory 测量完整生命周期，warmup 仅预热一次。 */
+  phase: 'interaction' | 'warmup' | 'memory'
+  /** 当前阶段内的一基操作序号；warmup 为 0，memory 为 1 到 2 × repeat。 */
+  iteration: number
+  /** 超时或中断时触发；页面也会被关闭。 */
+  signal: AbortSignal
+}
+
+export interface ScenarioConfig {
+  /** 唯一名称：字母或数字开头，只含字母、数字、_、-，最长 80 字符。 */
+  name: string
+  /** 仅在这些扫描页面执行；省略则适用于所有扫描页面。 */
+  pages?: string[]
+  /** 完成一次业务操作并等待结果。用 page.click / keyboard 等真实输入，返回前恢复可重复的状态。 */
+  run: (ctx: ScenarioContext) => void | Promise<void>
+  /** 每个测量窗口的操作次数，默认 3，范围 1–50。 */
+  repeat?: number
+  /** 在独立页面执行预热及两轮操作，采集同一文档的 A/B/C 堆快照，默认 true；false 关闭。 */
+  memory?: boolean
+  /** 交互阶段、内存阶段各自的总超时，毫秒，默认 60000；包括导航及采集。 */
+  timeoutMs?: number
+}
+
 export interface ProfilingConfig {
   /** 保存并统计 Lighthouse 加载阶段时间线，默认 true。 */
   performance?: boolean
@@ -130,6 +156,8 @@ export interface UserConfig {
   }
   /** 打开每个页面前执行，包括自动发现阶段，例如写入登录态、sessionStorage。 */
   beforePage?: (ctx: BeforePageContext) => void | Promise<void>
+  /** 默认 true：键盘焦点往返探测及 A/B/C 堆快照。false 或 [] 关闭；数组替换为自定义业务场景，最多 20 项。 */
+  scenarios?: boolean | ScenarioConfig[]
   /** 每页扫描次数，取中位数，默认 1。 */
   runs?: number
   /** `'first'` 首次访问（默认，每次全新的浏览器）；`'repeat'` 回访（先预热一次，保留缓存和存储）。 */

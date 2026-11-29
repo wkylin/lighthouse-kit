@@ -128,6 +128,11 @@ function retainingPaths(graph, targets) {
   }
 }
 
+function isDetached(graph, ordinal) {
+  const detachedness = 'detachedness' in graph.nf ? graph.snapshot.nodes[ordinal * graph.ns + graph.nf.detachedness] : null
+  return detachedness === 2 || (['native', 'object'].includes(graph.type(ordinal)) && /^(?:Detached\b|\(Detached\b)/i.test(graph.name(ordinal)))
+}
+
 /** 完整 V8 JSON → 有界浅大小统计和一种可复核的根引用路径。 */
 export function summarizeHeapSnapshot(snapshot) {
   const graph = decode(snapshot)
@@ -154,9 +159,7 @@ export function summarizeHeapSnapshot(snapshot) {
       constructors.set(key, constructor)
     }
     if (node.type !== 'synthetic' && node.selfSize > 0) addTop(largest, { ...node, ordinal })
-    const detachedness = 'detachedness' in graph.nf ? snapshot.nodes[ordinal * graph.ns + graph.nf.detachedness] : null
-    const namedDetached = ['native', 'object'].includes(node.type) && /^(?:Detached\b|\(Detached\b)/i.test(graph.name(ordinal))
-    if (detachedness === 2 || namedDetached) {
+    if (isDetached(graph, ordinal)) {
       detachedNodeCount++
       addTop(detached, { ...node, ordinal })
     }
@@ -179,7 +182,7 @@ export function summarizeHeapSnapshot(snapshot) {
 }
 
 /** CDP chunks → bounded temporary file → validated summary → atomic final snapshot. */
-export async function captureFullHeapSnapshot(page, { file, maxSnapshotBytes = 134217728, timeoutMs = 60000, signal } = {}) {
+export async function captureFullHeapSnapshot(page, { file, maxSnapshotBytes = 134217728, timeoutMs = 60000, signal, session } = {}) {
   if (typeof file !== 'string' || !file) throw new Error('Heap snapshot requires a file path')
   if (!Number.isSafeInteger(maxSnapshotBytes) || maxSnapshotBytes < 1) throw new Error('Invalid heap snapshot maxSnapshotBytes')
   if (!Number.isFinite(timeoutMs) || timeoutMs <= 0) throw new Error('Invalid heap snapshot timeoutMs')
@@ -232,7 +235,8 @@ export async function captureFullHeapSnapshot(page, { file, maxSnapshotBytes = 1
   signal?.addEventListener('abort', onAbort, { once: true })
   const collect = async () => {
     fs.mkdirSync(path.dirname(file), { recursive: true })
-    client = await page.target().createCDPSession()
+    // 连续快照共用一个会话，保留 V8 对象 ID；错误仍会断开以取消未完成的采集。
+    client = session ?? await page.target().createCDPSession()
     if (failure) { void detach(); throw failure }
     client.on(CDPSessionEvent.Disconnected, onDisconnect)
     await client.send('HeapProfiler.enable')
@@ -267,11 +271,49 @@ export async function captureFullHeapSnapshot(page, { file, maxSnapshotBytes = 1
     let cleanupError
     try { fs.rmSync(temporary, { force: true }) } catch (error) { cleanupError = error }
     // detach 也释放会话的 profiler；失败连接上的清理不能无限等待。
-    if (client) {
+    if (client && (!session || failure)) {
       let cleanupTimer
       await Promise.race([detach(), new Promise((resolve) => { cleanupTimer = setTimeout(resolve, 1000) })])
       clearTimeout(cleanupTimer)
     }
     if (cleanupError) throw cleanupError
   }
+}
+
+/** 用于同一 HeapProfiler 会话内的身份比较；不保留字符串内容或引用整个原始快照。 */
+export function heapObjectIndex(snapshot) {
+  const graph = decode(snapshot)
+  const objects = new Map()
+  for (let ordinal = 0; ordinal < graph.nodeCount; ordinal++) {
+    const type = graph.type(ordinal)
+    if (!CONSTRUCTOR_TYPES.has(type)) continue
+    const node = graph.node(ordinal)
+    objects.set(node.id, { ...node, key: JSON.stringify([type, graph.name(ordinal)]), detached: isDetached(graph, ordinal) })
+  }
+  return objects
+}
+
+/** A/B 间新对象在 C 的存活情况，配合 A < B < C 的构造器数量增长筛选候选。 */
+export function compareHeapObjects(baseline, after, final) {
+  const groups = new Map()
+  for (const [stage, objects] of [baseline, after, final].entries()) {
+    for (const node of objects.values()) {
+      const row = groups.get(node.key) ?? { name: node.name, type: node.type, counts: [0, 0, 0], detachedCounts: [0, 0, 0], selfSizes: [0, 0, 0], survivorCount: 0, survivorIds: [] }
+      row.counts[stage]++
+      if (node.detached) row.detachedCounts[stage]++
+      row.selfSizes[stage] += node.selfSize
+      groups.set(node.key, row)
+    }
+  }
+  let survivorCount = 0
+  for (const [id, node] of after) {
+    if (baseline.has(id) || final.get(id)?.key !== node.key) continue
+    survivorCount++
+    const row = groups.get(node.key)
+    row.survivorCount++
+    if (row.survivorIds.length < 10) row.survivorIds.push(id)
+  }
+  const growing = [...groups.values()].filter((row) => row.counts[0] < row.counts[1] && row.counts[1] < row.counts[2] && row.survivorCount > 0)
+    .sort((a, b) => Number(b.detachedCounts[2] > 0) - Number(a.detachedCounts[2] > 0) || b.survivorCount - a.survivorCount || b.selfSizes[2] - a.selfSizes[2] || a.name.localeCompare(b.name))
+  return { survivorCount, growingCount: growing.length, growing: growing.slice(0, 20) }
 }
