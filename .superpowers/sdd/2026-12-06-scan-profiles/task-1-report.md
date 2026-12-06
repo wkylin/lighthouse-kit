@@ -14,4 +14,11 @@ New round metadata records `scanProfile`; old round and history metadata without
 - Required combined command: `node --test test/config.test.mjs test/round.test.mjs test/e2e/cli.mjs` — 39 passed, 1 failed. Node reported the `test/e2e/cli.mjs` file as failed after the first two cases, without exposing a nested assertion or error; the new e2e cases pass when run by name.
 - `git diff --check` — PASS.
 
-Concern: the full CLI e2e file's early failure remains unexplained; the focused override and actual device-profile scan checks pass individually.
+## Round 1 fix
+
+`killPortProcess()` now protects the CLI PID and every discoverable ancestor from termination. It filters protected PIDs and continues to other port owners, preserving cleanup for unrelated processes; if the process ancestry cannot be read, it fails closed.
+
+- `node --test test/e2e/cli.mjs` — PASS, 18 tests, 0 failures. In particular, `port in use exits 3` passes without terminating its test worker.
+- `node --test test/config.test.mjs test/round.test.mjs` — PASS, 37 tests, 0 failures.
+
+The previously incomplete full CLI verification is resolved.

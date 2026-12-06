@@ -1,12 +1,36 @@
 // 子进程组：起服务、等就绪、整组停止。
-import { execSync } from 'node:child_process'
-import { spawn } from 'node:child_process'
+import { execFileSync, execSync, spawn } from 'node:child_process'
 import fs from 'node:fs'
 import net from 'node:net'
 import os from 'node:os'
 import { NotReadyError } from '../errors.mjs'
 
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms))
+
+function ancestorPids() {
+  try {
+    const parents = new Map()
+    const output = execFileSync('ps', ['-axo', 'pid=,ppid='], { encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'] })
+    for (const line of output.split(/\r?\n/)) {
+      const [pid, ppid] = line.trim().split(/\s+/).map(Number)
+      if (Number.isSafeInteger(pid) && Number.isSafeInteger(ppid)) parents.set(pid, ppid)
+    }
+    if (!parents.has(process.pid)) return null
+
+    const protectedPids = new Set([process.pid])
+    let pid = process.pid
+    while (true) {
+      const ppid = parents.get(pid)
+      if (ppid === 0 || ppid === pid) break
+      if (!Number.isSafeInteger(ppid) || !parents.has(ppid)) return null
+      protectedPids.add(ppid)
+      pid = ppid
+    }
+    return protectedPids
+  } catch {
+    return null
+  }
+}
 
 /** 本机 127.0.0.1 或 ::1 上该端口能连上即视为占用。 */
 export async function isPortInUse(port) {
@@ -35,42 +59,44 @@ export async function killPortProcess(port) {
     if (!isUnix) return false // Windows 下不支持自动 kill
 
     // macOS 和 Linux 都支持 lsof
-    let pid = null
+    let pids = []
     try {
       const output = execSync(`lsof -i :${port} -t`, { encoding: 'utf8', stdio: 'pipe' }).trim()
-      pid = parseInt(output.split('\n')[0], 10)
+      pids = [...new Set(output.split(/\s+/).map(Number).filter(Number.isSafeInteger))]
     } catch {
       // lsof 不可用，尝试 netstat (Linux)
       try {
         const output = execSync(`netstat -tlnp 2>/dev/null | grep :${port}`, { encoding: 'utf8', shell: true })
         const match = output.match(/\/(\d+)/)
-        if (match) pid = parseInt(match[1], 10)
+        if (match) pids = [Number(match[1])]
       } catch {
         return false
       }
     }
 
-    if (!pid || isNaN(pid) || pid === process.pid) {
-      // 不 kill 主进程（当前进程），只 kill 子进程
-      return false
-    }
+    const protectedPids = ancestorPids()
+    if (!protectedPids) return false
 
-    try {
-      process.kill(pid, 'SIGTERM')
-      await sleep(500)
-      // 检查进程是否仍在运行
+    for (const pid of pids) {
+      if (pid <= 0 || protectedPids.has(pid)) continue
       try {
-        process.kill(pid, 0)
-        // 仍在运行，尝试 SIGKILL
-        process.kill(pid, 'SIGKILL')
+        process.kill(pid, 'SIGTERM')
         await sleep(500)
+        // 检查进程是否仍在运行
+        try {
+          process.kill(pid, 0)
+          // 仍在运行，尝试 SIGKILL
+          process.kill(pid, 'SIGKILL')
+          await sleep(500)
+        } catch {
+          // 进程已死亡
+        }
+        return true
       } catch {
-        // 进程已死亡
+        // 尝试下一个占用进程
       }
-      return true
-    } catch {
-      return false
     }
+    return false
   } catch {
     return false
   }
