@@ -22,8 +22,13 @@ function location(fn, origin) {
 
 function sourceHint(fn) {
   if (!fn.source?.file) return '–'
-  const share = finite(fn.source.share) && fn.source.share < 1 ? `（${amount(fn.source.share * 100, '%')}）` : ''
-  return `${text(fn.source.file)}${share}`
+  const location = fn.sourceLocation
+    ? `:${fn.sourceLocation.line}:${fn.sourceLocation.column}${fn.sourceLocation.name ? `（${text(fn.sourceLocation.name)}）` : ''}`
+    : ''
+  const share = (!fn.sourceLocation || fn.sourceLocation.file === fn.source.file) && finite(fn.source.share) && fn.source.share < 1
+    ? `（${amount(fn.source.share * 100, '%')}）`
+    : ''
+  return `${text(fn.sourceLocation?.file ?? fn.source.file)}${location}${share}`
 }
 
 function artifactLink(page, detail, kind, basePath) {

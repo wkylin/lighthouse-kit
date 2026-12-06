@@ -72,6 +72,35 @@ test('passing, informative and not-applicable audits are not findings', () => {
   assert.deepEqual(findingsForPage(lhr).map((f) => f.id), ['d'])
 })
 
+test('findingsForPage preserves generated line and column when present', () => {
+  const lhr = {
+    categories: { performance: { auditRefs: [{ id: 'audit', group: 'diagnostics' }] } },
+    audits: { audit: { id: 'audit', score: 0, scoreDisplayMode: 'numeric', details: { type: 'table', items: [
+      { url: 'https://example.test/app.js', lineNumber: 2, columnNumber: 5, label: 'script' },
+    ] } } },
+  }
+  assert.deepEqual(findingsForPage(lhr)[0].evidence[0].generatedPosition, { line: 2, column: 5 })
+})
+
+test('source evidence without a valid generated position remains file-only', () => {
+  const rows = [
+    { url: 'https://example.test/app.js', label: 'missing' },
+    { url: 'https://example.test/app.js', lineNumber: -1, columnNumber: 0, label: 'negative line' },
+    { url: 'https://example.test/app.js', lineNumber: 1.5, columnNumber: 0, label: 'fractional line' },
+    { url: 'https://example.test/app.js', lineNumber: 1, columnNumber: -1, label: 'negative column' },
+    { url: 'https://example.test/app.js', lineNumber: 1, label: 'missing column' },
+  ]
+  for (const row of rows) {
+    const lhr = {
+      categories: { performance: { auditRefs: [{ id: 'audit', group: 'diagnostics' }] } },
+      audits: { audit: { id: 'audit', score: 0, scoreDisplayMode: 'numeric', details: { type: 'table', items: [row] } } },
+    }
+    const evidence = findingsForPage(lhr)[0].evidence[0]
+    assert.equal(evidence.url, row.url)
+    assert.equal(evidence.generatedPosition, undefined, row.label)
+  }
+})
+
 test('page facts: LCP element selector and phases from lcp-breakdown-insight, top 5 scripts from bootup-time', () => {
   const p = pageFacts(home)
   assert.equal(p.lcpElement.selector, 'div#bsp > p.bsp__line > span')

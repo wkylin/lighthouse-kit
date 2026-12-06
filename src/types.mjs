@@ -19,7 +19,8 @@
 /** @typedef {{ samplingInterval:number, topFunctions:Array, overhead?:number|null, duration:number, sampleCount:number, totalAllocatedBytes:number, allocationRate:number|null, allocationBytesPerSecond:number|null }} AllocationSampling */
 /** @typedef {{ detachedCount:number, detachedMemory:number|null, topDetached:Array }} DetachedElements */
 /** @typedef {{ heapSnapshot:HeapSnapshot|null, allocationTimeline:AllocationTimeline|null, allocationSampling:AllocationSampling|null, detachedElements:DetachedElements|null, collectedAt:string }} MemoryMetrics */
-/** @typedef {{functionName:string,url:string,lineNumber:number|null,columnNumber:number|null,selfTime:number,totalTime:number,calls:number,source?:{file:string,share:number}|null}} FunctionHotspot */
+/** @typedef {{file:string,line:number,column:number,name:string|null}} SourceLocation */
+/** @typedef {{functionName:string,url:string,lineNumber:number|null,columnNumber:number|null,selfTime:number,totalTime:number,calls:number,source?:{file:string,share:number}|null,sourceLocation?:SourceLocation|null}} FunctionHotspot */
 /** @typedef {{version:1,scope:'navigation',duration:number,mainThreadTime:number,scriptingTime:number,renderingTime:number,paintingTime:number,gcTime:number,gcCount:number,longTaskCount:number,longTaskTime:number,maxTaskDuration:number,blockingTime:number,layoutCount:number,paintCount:number,functionTiming:'cpu-sampling'|'trace-events'|'unavailable',notes:string[],topFunctions:FunctionHotspot[],longTasks:{startTime:number,duration:number,blockingTime:number,url:string}[],gcEvents:{name:string,startTime:number,duration:number}[],artifact?:string}} PerformanceProfile */
 /** @typedef {{id:number,name:string,type:string,edgeName:string|null,edgeType:string|null}} HeapPathStep */
 /** @typedef {{id:number,name:string,type:string,selfSize:number,retainingPath:HeapPathStep[],pathStatus:'found'|'unreachable'|'depth-limit'}} HeapObjectProfile */
@@ -41,7 +42,7 @@
  *   status:'running'|'complete'|'failed-pages'|'aborted', failedPages:string[], lighthouseVersion:string, visit:string, formFactor:string, runs:number,
  *   git:{commit:string, dirty:boolean}|null, buildFingerprint:string|null,
  *   discovery?:{maxPages:number,maxDepth:number,visited:number,limited:boolean,limitReasons:string[],errors:number,skipped:{url:string,reason:string}[]} }} RoundMeta */
-/** @typedef {{ url?:string, selector?:string, snippet?:string, label?:string, ms?:number, bytes?:number, source?:{file:string, share:number}|null }} Evidence */
+/** @typedef {{ url?:string, selector?:string, snippet?:string, label?:string, ms?:number, bytes?:number, generatedPosition?:{line:number,column:number}, source?:{file:string, share:number}|null, sourceLocation?:SourceLocation, modules?:{file:string,share:number,thirdParty:boolean}[] }} Evidence */
 /** @typedef {{ id:string, category:string, group:string, title:string, advice:string, score:number|null, savings:{lcp:number,tbt:number,fcp:number,cls:number,bytes:number}, impact:number, evidence:Evidence[] }} Finding */
 /** 新字段可选以兼容历史建议。 */
 /** @typedef {{cause:string, fix:string, model:string, confidence?:'high'|'medium'|'low', evidence?:{file:string,quote:string}[], verification?:string[], carried?:boolean}} AiAdvice */

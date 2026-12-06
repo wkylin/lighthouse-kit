@@ -63,12 +63,17 @@ function unmappedBundles(a) {
 
 function evidenceTable(f, origin, lines) {
   if (!f.evidence.length) return
-  lines.push('| 文件或元素 | 耗时 | 大小 | 源文件 |', '|---|---|---|---|')
+  lines.push('| 文件或元素 | 耗时 | 大小 | 源文件 | 精确位置 | 模块拆解 |', '|---|---|---|---|---|---|')
   for (const e of f.evidence) {
     const what = e.url ? `\`${cell(shortUrl(e.url, origin))}\`` : e.selector ? `\`${cell(e.selector)}\`` : cell(e.label)
     const extra = (e.url || e.selector) && e.label ? ` ${cell(e.label)}` : ''
     const src = e.source ? `\`${cell(e.source.file)}\`${e.source.share < 1 ? `（${Math.round(e.source.share * 100)}%）` : ''}` : ''
-    lines.push(`| ${what}${extra} | ${e.ms != null ? fmtMs(e.ms) : ''} | ${e.bytes != null ? fmtKb(e.bytes) : ''} | ${src} |`)
+    const position = e.sourceLocation
+      ? `\`${cell(e.sourceLocation.file)}:${e.sourceLocation.line}:${e.sourceLocation.column}\`${e.sourceLocation.name ? `（${cell(e.sourceLocation.name)}）` : ''}`
+      : ''
+    const modules = (e.modules ?? []).map((module) =>
+      `\`${cell(module.file)}\` ${Math.round(module.share * 100)}%${module.thirdParty ? '（第三方）' : ''}`).join('、')
+    lines.push(`| ${what}${extra} | ${e.ms != null ? fmtMs(e.ms) : ''} | ${e.bytes != null ? fmtKb(e.bytes) : ''} | ${src} | ${position} | ${modules} |`)
   }
   lines.push('')
 }

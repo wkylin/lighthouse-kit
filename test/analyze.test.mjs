@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict'
 import fs from 'node:fs/promises'
+import os from 'node:os'
 import path from 'node:path'
 import test from 'node:test'
 import { analyzeRound, writeAnalysis } from '../src/analyze/index.mjs'
@@ -12,6 +13,22 @@ const f = (id, page, impact, extra = {}) => ({
   id, category: 'main-thread', group: 'performance', title: id, advice: 'a', score: 0, savings: { lcp: 0, tbt: 0, fcp: 0, cls: 0, bytes: 0 }, impact,
   evidence: [{ label: `${id}@${page}` }], ...extra,
 })
+
+async function sourceMapProject(t) {
+  const root = await fs.mkdtemp(path.join(os.tmpdir(), 'lhkit-source-map-project-'))
+  t.after(() => fs.rm(root, { recursive: true, force: true }))
+  const maps = path.join(root, 'build')
+  const mapDir = path.join(maps, 'js')
+  await fs.mkdir(mapDir, { recursive: true })
+  await fs.writeFile(path.join(mapDir, 'MBoard-q88wBfdR.js.map'), JSON.stringify({
+    version: 3,
+    sources: ['../../src/MBoard.vue', '../../src/MMatchRow.vue', '../../node_modules/vue/index.js'],
+    sourcesContent: ['a'.repeat(60), 'b'.repeat(30), 'c'.repeat(10)],
+    names: ['render'],
+    mappings: 'AAAAA,IAAIA',
+  }))
+  return { root, maps }
+}
 
 test('same audit on two pages merges into one finding with both pages', () => {
   const merged = mergeFindings([
@@ -51,6 +68,60 @@ test('analyzeRound reads the representative run, attaches sources and writes ana
   assert.deepEqual(analysis.aiSent, [])
   const onDisk = JSON.parse(await fs.readFile(path.join(dir, 'analysis.json'), 'utf8'))
   assert.equal(onDisk.findings.length, analysis.findings.length)
+})
+
+test('analyzeRound attaches source locations and module breakdowns when mappings exist', async (t) => {
+  const dir = await makeRound()
+  t.after(() => fs.rm(dir, { recursive: true, force: true }))
+  const sourceMap = await sourceMapProject(t)
+  const file = path.join(dir, 'pages/m/home/run-1/lighthouse.json')
+  const lhr = JSON.parse(await fs.readFile(file, 'utf8'))
+  const row = lhr.audits['bootup-time'].details.items.find((item) => item.url?.includes('MBoard'))
+  row.lineNumber = 0
+  row.columnNumber = 4
+  await fs.writeFile(file, JSON.stringify(lhr))
+  const analysis = await analyzeRound(dir, {
+    ...config,
+    root: sourceMap.root,
+    sourceMap: { manifest: null, maps: sourceMap.maps },
+  })
+  const evidence = analysis.findings.find((finding) => finding.id === 'bootup-time').evidence.find((item) => item.url?.includes('MBoard'))
+  assert.deepEqual(evidence.generatedPosition, { line: 0, column: 4 })
+  assert.deepEqual(evidence.sourceLocation, { file: 'src/MBoard.vue', line: 1, column: 5, name: 'render' })
+  assert.deepEqual(evidence.modules, [
+    { file: 'src/MBoard.vue', share: 0.6, thirdParty: false },
+    { file: 'src/MMatchRow.vue', share: 0.3, thirdParty: false },
+    { file: 'vue (node_modules)', share: 0.1, thirdParty: true },
+  ])
+})
+
+test('analyzeRound maps profiling hotspots to original source positions', async (t) => {
+  const dir = await makeRound()
+  t.after(() => fs.rm(dir, { recursive: true, force: true }))
+  const sourceMap = await sourceMapProject(t)
+  const file = path.join(dir, 'pages/m/home/summary.json')
+  const summary = JSON.parse(await fs.readFile(file, 'utf8'))
+  summary.runs[0].profiling = {
+    requested: { performance: true, heapSnapshot: false },
+    performance: {
+      version: 1, duration: 1000, mainThreadTime: 800, scriptingTime: 600, renderingTime: 100, paintingTime: 50, gcTime: 50,
+      gcCount: 1, longTaskCount: 1, longTaskTime: 100, maxTaskDuration: 100, blockingTime: 50, layoutCount: 1, paintCount: 1,
+      functionTiming: 'cpu-sampling', notes: [],
+      topFunctions: [{ functionName: 'render', url: 'https://localhost:4443/js/MBoard-q88wBfdR.js', lineNumber: 0, columnNumber: 4,
+        selfTime: 60, totalTime: 80, calls: 2 }],
+      longTasks: [], gcEvents: [],
+    },
+    heapSnapshot: null,
+    errors: [],
+  }
+  await fs.writeFile(file, JSON.stringify(summary))
+  const analysis = await analyzeRound(dir, {
+    ...config,
+    root: sourceMap.root,
+    sourceMap: { manifest: null, maps: sourceMap.maps },
+  })
+  const hotspot = analysis.pages[0].runs[0].profiling.performance.topFunctions[0]
+  assert.deepEqual(hotspot.sourceLocation, { file: 'src/MBoard.vue', line: 1, column: 5, name: 'render' })
 })
 
 test('failed pages are listed in pages but produce no findings', async () => {

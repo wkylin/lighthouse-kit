@@ -81,8 +81,22 @@ export async function analyzeRound(roundDir, config) {
       if (summary.median) summary.median.profiling = profiling
     }
     for (const run of summary.runs ?? []) {
-      for (const fn of run.profiling?.performance?.topFunctions ?? []) if (fn.url) fn.source = resolve(fn.url)
-      for (const fn of run.memory?.allocationSampling?.topFunctions ?? []) if (fn.url) fn.source = resolve(fn.url)
+      for (const fn of run.profiling?.performance?.topFunctions ?? []) {
+        if (!fn.url) continue
+        fn.source = resolve(fn.url)
+        if (Number.isInteger(fn.lineNumber) && fn.lineNumber >= 0 && Number.isInteger(fn.columnNumber) && fn.columnNumber >= 0) {
+          const sourceLocation = resolve.position(fn.url, fn.lineNumber, fn.columnNumber)
+          if (sourceLocation) fn.sourceLocation = sourceLocation
+        }
+      }
+      for (const fn of run.memory?.allocationSampling?.topFunctions ?? []) {
+        if (!fn.url) continue
+        fn.source = resolve(fn.url)
+        if (Number.isInteger(fn.lineNumber) && fn.lineNumber >= 0 && Number.isInteger(fn.columnNumber) && fn.columnNumber >= 0) {
+          const sourceLocation = resolve.position(fn.url, fn.lineNumber, fn.columnNumber)
+          if (sourceLocation) fn.sourceLocation = sourceLocation
+        }
+      }
     }
     pages.push(summary)
     const findings = memoryFindingsForPage(memory)
@@ -95,7 +109,18 @@ export async function analyzeRound(roundDir, config) {
       continue
     }
     findings.push(...findingsForPage(lhr))
-    for (const finding of findings) for (const e of finding.evidence) if (e.url) e.source = resolve(e.url)
+    for (const finding of findings) {
+      for (const e of finding.evidence) {
+        if (!e.url) continue
+        e.source = resolve(e.url)
+        if (e.generatedPosition) {
+          const sourceLocation = resolve.position(e.url, e.generatedPosition.line, e.generatedPosition.column)
+          if (sourceLocation) e.sourceLocation = sourceLocation
+        }
+        const modules = resolve.breakdown(e.url)
+        if (modules.length > 1) e.modules = modules
+      }
+    }
     const pf = pageFacts(lhr)
     for (const s of pf.topScripts) s.source = resolve(s.url)
     facts[page] = pf

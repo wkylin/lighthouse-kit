@@ -53,9 +53,33 @@ function segmentCounts(mappings, sourceCount) {
   return counts
 }
 
+function decodeVlqSegment(segment) {
+  const values = []
+  let value = 0
+  let factor = 1
+  for (const ch of segment) {
+    const digit = BASE64.indexOf(ch)
+    if (digit < 0) return null
+    value += (digit & 31) * factor
+    if (digit & 32) {
+      factor *= 32
+      if (!Number.isSafeInteger(factor) || !Number.isSafeInteger(value)) return null
+      continue
+    }
+    const negative = value % 2 === 1
+    values.push(negative ? -Math.floor(value / 2) : value / 2)
+    value = 0
+    factor = 1
+  }
+  return factor === 1 ? values : null
+}
+
 /**
  * @param {{manifest: string|null, maps: string|null, root: string, basePath?: string}} opts
- * @returns {Promise<(bundleUrl: string) => {file: string, share: number}|null>}
+ * @returns {Promise<((bundleUrl: string) => {file: string, share: number}|null) & {
+ *   position: (bundleUrl:string, generatedLine:number, generatedColumn:number) => {file:string,line:number,column:number,name:string|null}|null,
+ *   breakdown: (bundleUrl:string) => {file:string,share:number,thirdParty:boolean}[]
+ * }>}
  */
 export async function createSourceResolver({ manifest, maps, root, basePath = '/' }) {
   const prefix = `/${String(basePath).replace(/^\/+|\/+$/g, '')}`.replace(/^\/$/, '')
@@ -90,32 +114,84 @@ export async function createSourceResolver({ manifest, maps, root, basePath = '/
     return src
   }
   const mapCache = new Map()
-  const fromMap = (rel) => {
+  const mapFor = (rel) => {
     if (!maps) return null
-    const mapFile = path.join(maps, `${rel}.map`)
+    const mapRoot = path.resolve(maps)
+    const mapFile = path.resolve(mapRoot, `${rel}.map`)
+    const relative = path.relative(mapRoot, mapFile)
+    if (relative === '..' || relative.startsWith(`..${path.sep}`) || path.isAbsolute(relative)) return null
     if (mapCache.has(mapFile)) return mapCache.get(mapFile)
-    let result = null
     const map = readJson(mapFile)
-    if (map && Array.isArray(map.sources) && map.sources.length) {
-      const sizes = Array.isArray(map.sourcesContent) && map.sourcesContent.length === map.sources.length
-        ? map.sourcesContent.map((c) => (typeof c === 'string' ? c.length : 0))
-        : segmentCounts(map.mappings, map.sources.length)
-      const total = sizes.reduce((a, b) => a + b, 0)
-      if (total > 0) {
-        let best = 0
-        for (let i = 1; i < sizes.length; i++) if (sizes[i] > sizes[best]) best = i
-        const raw = String(map.sources[best])
-        const scheme = /^[a-z][a-z0-9+.-]*:\/\/[^/]*\//i
-        const abs = scheme.test(raw)
-          ? path.resolve(root, raw.replace(scheme, ''))
-          : path.resolve(path.dirname(mapFile), map.sourceRoot || '', raw)
-        result = { file: display(abs), share: Math.round((sizes[best] / total) * 100) / 100 }
-      }
-    }
+    const result = map && Array.isArray(map.sources) && map.sources.length ? { map, mapFile } : null
     mapCache.set(mapFile, result)
     return result
   }
-  return (bundleUrl) => {
+  const sourceFile = (map, mapFile, index) => {
+    const raw = String(map.sources[index])
+    const scheme = /^[a-z][a-z0-9+.-]*:\/\/[^/]*\//i
+    const abs = scheme.test(raw)
+      ? path.resolve(root, raw.replace(scheme, ''))
+      : path.resolve(path.dirname(mapFile), map.sourceRoot || '', raw)
+    return display(abs)
+  }
+  const moduleBreakdown = (rel) => {
+    const sourceMap = mapFor(rel)
+    if (!sourceMap) return []
+    const { map, mapFile } = sourceMap
+    const sizes = Array.isArray(map.sourcesContent) && map.sourcesContent.length === map.sources.length
+      ? map.sourcesContent.map((content) => (typeof content === 'string' ? content.length : 0))
+      : segmentCounts(map.mappings, map.sources.length)
+    const total = sizes.reduce((sum, size) => sum + size, 0)
+    if (!total) return []
+    return sizes.flatMap((size, index) => {
+      if (!size) return []
+      const file = sourceFile(map, mapFile, index)
+      return [{ file, share: Math.round((size / total) * 100) / 100, thirdParty: file.includes('(node_modules)'), size }]
+    }).sort((a, b) => b.size - a.size).map(({ file, share, thirdParty }) => ({ file, share, thirdParty }))
+  }
+  const fromMap = (rel) => {
+    const [module] = moduleBreakdown(rel)
+    return module ? { file: module.file, share: module.share } : null
+  }
+  const fromPosition = (rel, generatedLine, generatedColumn) => {
+    if (!Number.isInteger(generatedLine) || generatedLine < 0 || !Number.isInteger(generatedColumn) || generatedColumn < 0) return null
+    const sourceMap = mapFor(rel)
+    if (!sourceMap || typeof sourceMap.map.mappings !== 'string') return null
+    const { map, mapFile } = sourceMap
+    const lines = map.mappings.split(';')
+    if (generatedLine >= lines.length) return null
+    let source = 0
+    let originalLine = 0
+    let originalColumn = 0
+    let name = 0
+    let match = null
+    for (let lineIndex = 0; lineIndex <= generatedLine; lineIndex++) {
+      let generated = 0
+      for (const segment of lines[lineIndex].split(',')) {
+        if (!segment) continue
+        const fields = decodeVlqSegment(segment)
+        if (!fields || fields.length === 0 || fields[0] < 0) continue
+        generated += fields[0]
+        if (fields.length < 4) continue
+        source += fields[1]
+        originalLine += fields[2]
+        originalColumn += fields[3]
+        if (fields.length >= 5) name += fields[4]
+        if (lineIndex === generatedLine && generated <= generatedColumn && source >= 0 && source < map.sources.length) {
+          match = {
+            source,
+            line: originalLine + 1,
+            column: originalColumn + 1,
+            name: fields.length >= 5 ? (map.names?.[name] ?? null) : null,
+            generated,
+          }
+        }
+      }
+    }
+    if (!match) return null
+    return { file: sourceFile(map, mapFile, match.source), line: match.line, column: match.column, name: match.name }
+  }
+  const relativePath = (bundleUrl) => {
     let pathname
     try {
       pathname = new URL(bundleUrl).pathname
@@ -133,7 +209,11 @@ export async function createSourceResolver({ manifest, maps, root, basePath = '/
       if (decoded !== prefix && !decoded.startsWith(`${prefix}/`)) return null
       decoded = decoded.slice(prefix.length)
     }
-    const rel = decoded.replace(/^\/+/, '')
+    return decoded.replace(/^\/+/, '')
+  }
+  const resolve = (bundleUrl) => {
+    const rel = relativePath(bundleUrl)
+    if (!rel) return null
     const src = bySrc.get(rel)
     // 页面代码块：manifest 记的就是它自己的源文件（.vue / .tsx），比 map 里占比最大的依赖更有用。
     if (src && !src.endsWith('.html')) return { file: manifestSource(src), share: 1 }
@@ -142,4 +222,19 @@ export async function createSourceResolver({ manifest, maps, root, basePath = '/
     if (mapped) return mapped
     return src ? { file: manifestSource(src), share: 1 } : null
   }
+  resolve.position = (bundleUrl, generatedLine, generatedColumn) => {
+    const rel = relativePath(bundleUrl)
+    return rel ? fromPosition(rel, generatedLine, generatedColumn) : null
+  }
+  resolve.breakdown = (bundleUrl) => {
+    const rel = relativePath(bundleUrl)
+    if (!rel) return []
+    const modules = moduleBreakdown(rel)
+    if (modules.length) return modules
+    const src = bySrc.get(rel)
+    if (!src) return []
+    const file = manifestSource(src)
+    return [{ file, share: 1, thirdParty: file.includes('(node_modules)') }]
+  }
+  return resolve
 }

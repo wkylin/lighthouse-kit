@@ -28,11 +28,24 @@ test('dev doc sections', () => {
   assert.ok(md.indexOf(analysis.findings[0].title) < md.indexOf(analysis.findings[1].title))
   assert.match(md, /\]\(\.\.\/pages\/m\/home\/run-1\/lighthouse\.html\)/)
   assert.ok(md.includes(analysis.round.origin))
-  assert.ok(md.includes('| 文件或元素 | 耗时 | 大小 | 源文件 |'))
+  assert.ok(md.includes('| 文件或元素 | 耗时 | 大小 | 源文件 | 精确位置 | 模块拆解 |'))
   assert.ok(md.includes('`src/mobile/ui/MBoard.vue`（60%）'), 'evidence shows the mapped source and its share')
   assert.ok(md.includes('/m/broken') && md.includes('页面加载超时'), 'failed pages are listed with their error')
   assert.ok(md.includes('div#bsp > p.bsp__line > span'), 'the LCP element is named in the page section')
   assert.ok(!md.includes('AI 建议'))
+})
+
+test('developer findings show mapped locations and module shares', () => {
+  const a = structuredClone(analysis)
+  const evidence = a.findings.flatMap((finding) => finding.evidence).find((row) => row.url?.includes('MBoard'))
+  evidence.sourceLocation = { file: 'src/mobile/ui/MBoard.vue', line: 12, column: 3, name: 'renderBoard' }
+  evidence.modules = [
+    { file: 'src/mobile/ui/MBoard.vue', share: 0.6, thirdParty: false },
+    { file: 'vue (node_modules)', share: 0.4, thirdParty: true },
+  ]
+  const md = renderDevDoc(a)
+  assert.ok(md.includes('`src/mobile/ui/MBoard.vue:12:3`（renderBoard）'))
+  assert.ok(md.includes('`vue (node_modules)` 40%（第三方）'))
 })
 
 test('dev doc shows an AI block only for findings that have one, labelled "AI 建议"', () => {

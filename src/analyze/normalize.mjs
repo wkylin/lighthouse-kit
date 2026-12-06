@@ -37,6 +37,10 @@ function evidenceOf(row) {
   const e = {}
   const url = typeof row.url === 'string' ? row.url : typeof row.source?.url === 'string' ? row.source.url : undefined
   if (url) e.url = url
+  const line = num(row.lineNumber)
+  const column = num(row.columnNumber)
+  if (Number.isInteger(line) && line >= 0 && Number.isInteger(column) && column >= 0)
+    e.generatedPosition = { line, column }
   const node = row.type === 'node' ? row : row.node
   if (node?.selector) e.selector = node.selector
   if (node?.snippet) e.snippet = node.snippet

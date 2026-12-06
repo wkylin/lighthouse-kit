@@ -20,7 +20,8 @@ function performance(value, functionName) {
     renderingTime: value * 0.2, paintingTime: value * 0.1, gcTime: value * 0.1, gcCount: 1,
     longTaskCount: 1, longTaskTime: value, maxTaskDuration: value, blockingTime: value - 50, layoutCount: 2, paintCount: 3,
     topFunctions: [{ functionName, url: 'https://example.test/assets/app.js', lineNumber: 9, columnNumber: 4,
-      selfTime: 60, totalTime: 80, calls: 4, source: { file: 'src/Board.vue', share: 0.6 } }],
+      selfTime: 60, totalTime: 80, calls: 4, source: { file: 'src/Board.vue', share: 0.6 },
+      sourceLocation: { file: 'src/Board.vue', line: 15, column: 5, name: 'renderBoard' } }],
     longTasks: [{ startTime: 20, duration: 120, blockingTime: 70, url: 'https://example.test/assets/app.js' }],
     gcEvents: [{ name: 'MajorGC', startTime: 150, duration: 20 }],
   }
@@ -49,7 +50,8 @@ function analysis() {
     index, ok, scores, metrics, error: null,
     profiling: { requested: { performance: true, heapSnapshot: true }, performance: performance(value, `renderRun${index}`), heapSnapshot: heap(value), errors: [] },
     memory: { allocationSampling: { duration: 1000, samplingInterval: 32768, sampleCount: 2, totalAllocatedBytes: 65536,
-      topFunctions: [{ functionName: `allocateRun${index}`, url: 'https://example.test/assets/app.js', lineNumber: 19, columnNumber: 0, size: 65536, sampleCount: 2 }] } },
+      topFunctions: [{ functionName: `allocateRun${index}`, url: 'https://example.test/assets/app.js', lineNumber: 19, columnNumber: 0, size: 65536, sampleCount: 2,
+        source: { file: 'src/Board.vue', share: 1 }, sourceLocation: { file: 'src/Board.vue', line: 25, column: 1, name: 'allocate' } }] } },
   })
   return {
     round: { id: 'r1', name: null, partial: false, origin: 'https://example.test', startedAt: '2026-11-28T12:00:00.000Z',
@@ -75,6 +77,7 @@ test('profiling reports use medians for scalar summaries and one identified run 
   assert.ok(md.includes('renderRun2') && !md.includes('renderRun1') && !md.includes('renderRun3'))
   assert.ok(md.includes('allocateRun2') && !md.includes('allocateRun1'))
   assert.ok(md.includes('/assets/app.js:10:5') && md.includes('/assets/app.js:20:1'))
+  assert.ok(md.includes('src/Board.vue:15:5（renderBoard）') && md.includes('src/Board.vue:25:1（allocate）'))
   assert.ok(md.includes('src/Board.vue') && md.includes('精确行号'))
   assert.ok(md.includes('函数采样热点') && md.includes('不等于实际函数调用次数'))
   assert.ok(md.includes('cachedNode') && md.includes('浅大小不是对象保留大小') && md.includes('不能证明泄漏'))
