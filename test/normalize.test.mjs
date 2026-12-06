@@ -1,9 +1,44 @@
 import assert from 'node:assert/strict'
 import fs from 'node:fs'
 import test from 'node:test'
+import { adviceFor } from '../src/analyze/rules.mjs'
 import { CATEGORY_ORDER, RULES, findingsForPage, impactOf, pageFacts } from '../src/analyze/normalize.mjs'
 
 const home = JSON.parse(fs.readFileSync(new URL('./fixtures/home.json', import.meta.url), 'utf8'))
+
+test('evidence-aware advice includes measured values without claiming outcomes', () => {
+  const lcp = adviceFor('lcp-discovery-insight', {
+    evidence: [{ label: '元素渲染延迟', ms: 1877, selector: 'div.hero > img', generatedPosition: { line: 11, column: 4 } }],
+    savings: { lcp: 450, tbt: 0, fcp: 0, cls: 0, bytes: 0 },
+  })
+  assert.match(lcp, /1877 ms/)
+  assert.match(lcp, /元素渲染延迟/)
+  assert.match(lcp, /div\.hero > img/)
+  assert.match(lcp, /12:5/)
+  assert.doesNotMatch(lcp, /已(优化|改善|解决)/)
+
+  const javascript = adviceFor('unused-javascript', {
+    evidence: [{ url: 'https://example.test/app.js', bytes: 45126 }],
+    savings: { lcp: 450, tbt: 0, fcp: 0, cls: 0, bytes: 95834 },
+  })
+  assert.match(javascript, /95834 bytes|95834 B|93\.6 KB/)
+  assert.match(javascript, /45126 bytes|45126 B|44\.1 KB/)
+  assert.doesNotMatch(javascript, /已(优化|改善|解决)/)
+})
+
+test('advice falls back when parameter evidence is absent', () => {
+  for (const args of [
+    { evidence: [], savings: { lcp: 0, tbt: 0, fcp: 0, cls: 0, bytes: 0 } },
+    { evidence: [{ ms: undefined, bytes: undefined }], savings: {} },
+  ]) {
+    const lcp = adviceFor('lcp-discovery-insight', args)
+    const javascript = adviceFor('unused-javascript', args)
+    assert.equal(lcp, RULES['lcp-discovery-insight'].advice)
+    assert.equal(javascript, RULES['unused-javascript'].advice)
+    assert.doesNotMatch(lcp, /undefined|NaN/)
+    assert.doesNotMatch(javascript, /undefined|NaN/)
+  }
+})
 
 test('rules map Lighthouse 13 audit ids to categories', () => {
   const expected = {

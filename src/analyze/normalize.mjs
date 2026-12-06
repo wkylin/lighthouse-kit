@@ -1,5 +1,5 @@
 // 单页 Lighthouse 报告 → 问题（Finding）与页面要点（PageFacts）。
-import { CATEGORY_ORDER, RULES } from './rules.mjs'
+import { adviceFor, CATEGORY_ORDER, RULES } from './rules.mjs'
 
 export { CATEGORY_ORDER, RULES }
 
@@ -44,13 +44,13 @@ function evidenceOf(row) {
   const node = row.type === 'node' ? row : row.node
   if (node?.selector) e.selector = node.selector
   if (node?.snippet) e.snippet = node.snippet
-  const label = text(row.label) ?? text(row.groupLabel) ?? text(row.reason) ?? text(row.statistic) ?? text(row.entity) ?? text(row.subpart)
+  const label = text(row.label) ?? text(row.groupLabel) ?? text(row.reason) ?? text(row.statistic) ?? text(row.entity) ?? text(row.subpart) ?? text(row.phase)
   if (label) e.label = label
   const ms = num(row.wastedMs) ?? num(row.duration) ?? num(row.total) ?? num(row.mainThreadTime)
   if (ms !== undefined) e.ms = Math.round(ms)
   const bytes = num(row.wastedBytes) ?? num(row.transferSize) ?? num(row.totalBytes)
   if (bytes !== undefined) e.bytes = Math.round(bytes)
-  return e.url || e.selector || e.label ? e : null
+  return e.url || e.selector || e.label || e.ms !== undefined || e.bytes !== undefined ? e : null
 }
 
 function rowsOf(details) {
@@ -98,7 +98,7 @@ export function findingsForPage(lhr) {
       category: rule?.category ?? (group === 'performance' ? 'other' : group),
       group,
       title: rule?.title ?? audit.title,
-      advice: rule?.advice ?? stripLinks(audit.description),
+      advice: rule ? adviceFor(id, { evidence, savings }) : stripLinks(audit.description),
       score: audit.score,
       savings,
       impact: impactOf(savings),

@@ -173,3 +173,150 @@ export const RULES = {
     advice: '设置 <meta name="viewport" content="width=device-width, initial-scale=1">，不要禁止缩放。',
   },
 }
+
+const finitePositive = (v) => (typeof v === 'number' && Number.isFinite(v) && v > 0 ? v : undefined)
+const fmtMs = (v) => `${Math.round(v)} ms`
+const fmtKb = (v) => `${(v / 1024).toFixed(1)} KB`
+
+function evidenceLocation(e) {
+  if (!e || typeof e !== 'object') return ''
+  if (e.sourceLocation?.file) {
+    const pos = `${e.sourceLocation.file}:${e.sourceLocation.line}:${e.sourceLocation.column}`
+    return `（源码位置 ${pos}${e.sourceLocation.name ? `，${e.sourceLocation.name}` : ''}）`
+  }
+  if (e.generatedPosition && Number.isInteger(e.generatedPosition.line) && Number.isInteger(e.generatedPosition.column)) {
+    return `（生成文件位置 ${e.generatedPosition.line + 1}:${e.generatedPosition.column + 1}）`
+  }
+  return ''
+}
+
+/** 根据本页归一化证据生成中文建议；没有直接证据时严格返回规则库的通用建议。 */
+export function adviceFor(id, { evidence = [], savings = {} } = {}) {
+  const rule = RULES[id]
+  if (!rule) return ''
+  const base = rule.advice
+  const rows = Array.isArray(evidence) ? evidence : []
+  const first = (field) => rows.find((e) => finitePositive(e?.[field]) !== undefined)?.[field]
+  const firstBy = (predicate) => rows.find(predicate)
+
+  if (id === 'lcp-discovery-insight') {
+    const row = firstBy((e) => finitePositive(e?.ms) !== undefined || e?.label || e?.selector)
+    const ms = finitePositive(row?.ms)
+    const labelMap = {
+      timeToFirstByte: '首字节耗时',
+      resourceLoadDelay: '资源加载延迟',
+      resourceLoadDuration: '资源加载耗时',
+      elementRenderDelay: '元素渲染延迟',
+    }
+    const label = labelMap[row?.label] ?? (row?.label && typeof row.label === 'string' ? row.label : undefined)
+    const details = []
+    if (ms !== undefined) details.push(label ? `本页测得${label}约 ${fmtMs(ms)}` : `本页测得对应阶段约 ${fmtMs(ms)}`)
+    if (row?.selector) details.push(`LCP 元素选择器为 ${row.selector}`)
+    const location = evidenceLocation(row)
+    if (location) details.push(location)
+    if (details.length) return `${base}；${details.join('；')}。`
+  }
+
+  if (id === 'unused-javascript') {
+    const bytes = finitePositive(savings?.bytes) ?? finitePositive(first('bytes'))
+    const row = firstBy((e) => finitePositive(e?.bytes) !== undefined)
+    const details = []
+    if (bytes !== undefined) details.push(`本页测得未使用 JavaScript 共约 ${fmtKb(bytes)}（${Math.round(bytes)} bytes）`)
+    if (row?.url && finitePositive(row.bytes) !== undefined) details.push(`其中 ${row.url} 约 ${fmtKb(row.bytes)}（${Math.round(row.bytes)} bytes）`)
+    const location = evidenceLocation(row)
+    if (location) details.push(location)
+    if (finitePositive(savings?.lcp) !== undefined) details.push(`Lighthouse 估计潜在节省约 ${fmtMs(savings.lcp)} 的 LCP`)
+    if (details.length) return `${base}；${details.join('；')}。`
+  }
+
+  if (id === 'bootup-time') {
+    const row = firstBy((e) => finitePositive(e?.ms) !== undefined)
+    if (row) return `${base}；本页最长脚本执行约 ${fmtMs(row.ms)}${row.url ? `（${row.url}）` : ''}${evidenceLocation(row)}。`
+  }
+
+  if (id === 'mainthread-work-breakdown') {
+    const row = firstBy((e) => finitePositive(e?.ms) !== undefined)
+    if (row) return `${base}；本页测得该项耗时约 ${fmtMs(row.ms)}${row.label ? `（${row.label}）` : ''}${evidenceLocation(row)}。`
+  }
+
+  if (id === 'long-tasks') {
+    const row = firstBy((e) => finitePositive(e?.ms) !== undefined)
+    if (row) return `${base}；本页观测到约 ${fmtMs(row.ms)} 的任务${row.url ? `（${row.url}）` : ''}${evidenceLocation(row)}。`
+  }
+
+  if (id === 'forced-reflow-insight') {
+    const row = firstBy((e) => e?.selector || e?.generatedPosition || e?.sourceLocation)
+    if (row) return `${base}；本页证据指向${row.selector ? `选择器 ${row.selector}` : '布局读写位置'}${evidenceLocation(row)}。`
+  }
+
+  if (id === 'lcp-breakdown-insight') {
+    const row = firstBy((e) => finitePositive(e?.ms) !== undefined)
+    if (row) {
+      const labelMap = { timeToFirstByte: '首字节', resourceLoadDelay: '资源加载延迟', resourceLoadDuration: '资源加载耗时', elementRenderDelay: '元素渲染延迟' }
+      const label = labelMap[row.label] ?? row.label
+      return `${base}；本页${label ? `${label}约` : '该阶段约'} ${fmtMs(row.ms)}${row.selector ? `，LCP 元素为 ${row.selector}` : ''}${evidenceLocation(row)}。`
+    }
+  }
+
+  if (id === 'render-blocking-insight') {
+    const row = firstBy((e) => finitePositive(e?.ms) !== undefined || finitePositive(e?.bytes) !== undefined)
+    if (row) {
+      const values = []
+      if (finitePositive(row.ms) !== undefined) values.push(`阻塞约 ${fmtMs(row.ms)}`)
+      if (finitePositive(row.bytes) !== undefined) values.push(`资源约 ${fmtKb(row.bytes)}（${Math.round(row.bytes)} bytes）`)
+      return `${base}；本页观测到${values.join('，')}${row.url ? `（${row.url}）` : ''}${evidenceLocation(row)}。`
+    }
+  }
+
+  if (id === 'unused-css-rules') {
+    const row = firstBy((e) => finitePositive(e?.bytes) !== undefined)
+    if (row) return `${base}；本页测得未使用 CSS 约 ${fmtKb(row.bytes)}（${Math.round(row.bytes)} bytes）${row.url ? `（${row.url}）` : ''}${evidenceLocation(row)}。`
+  }
+
+  if (id === 'document-latency-insight') {
+    const row = firstBy((e) => finitePositive(e?.ms) !== undefined)
+    if (row) return `${base}；本页文档请求延迟约 ${fmtMs(row.ms)}${evidenceLocation(row)}。`
+  }
+
+  if (id === 'network-dependency-tree-insight') {
+    const row = firstBy((e) => finitePositive(e?.ms) !== undefined || finitePositive(e?.bytes) !== undefined)
+    if (row) {
+      const values = []
+      if (finitePositive(row.ms) !== undefined) values.push(`耗时约 ${fmtMs(row.ms)}`)
+      if (finitePositive(row.bytes) !== undefined) values.push(`传输约 ${fmtKb(row.bytes)}（${Math.round(row.bytes)} bytes）`)
+      return `${base}；本页关键请求链${values.join('，')}${row.url ? `（${row.url}）` : ''}${evidenceLocation(row)}。`
+    }
+  }
+
+  if (id === 'image-delivery-insight') {
+    const row = firstBy((e) => finitePositive(e?.bytes) !== undefined)
+    if (row) return `${base}；本页该图片可测得约 ${fmtKb(row.bytes)}（${Math.round(row.bytes)} bytes）可减少${row.selector ? `，元素选择器为 ${row.selector}` : ''}${evidenceLocation(row)}。`
+  }
+
+  if (id === 'third-parties-insight') {
+    const row = firstBy((e) => finitePositive(e?.bytes) !== undefined || finitePositive(e?.ms) !== undefined)
+    if (row) {
+      const values = []
+      if (finitePositive(row.bytes) !== undefined) values.push(`传输约 ${fmtKb(row.bytes)}（${Math.round(row.bytes)} bytes）`)
+      if (finitePositive(row.ms) !== undefined) values.push(`主线程约 ${fmtMs(row.ms)}`)
+      return `${base}；本页第三方证据${values.join('，')}${row.label ? `（${row.label}）` : ''}${row.url ? `（${row.url}）` : ''}${evidenceLocation(row)}。`
+    }
+  }
+
+  if (id === 'cls-culprits-insight') {
+    const row = firstBy((e) => e?.selector)
+    if (row) return `${base}；本页布局偏移证据指向选择器 ${row.selector}${evidenceLocation(row)}。`
+  }
+
+  if (id === 'dom-size-insight') {
+    const row = firstBy((e) => e?.label)
+    if (row) return `${base}；本页证据显示 ${row.label}${evidenceLocation(row)}。`
+  }
+
+  if (id === 'font-display-insight') {
+    const row = firstBy((e) => e?.selector || e?.url)
+    if (row) return `${base}；本页证据${row.selector ? `指向选择器 ${row.selector}` : `指向 ${row.url}`}${evidenceLocation(row)}。`
+  }
+
+  return base
+}
