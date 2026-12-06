@@ -23,7 +23,16 @@ test('evidence-aware advice includes measured values without claiming outcomes',
   })
   assert.match(javascript, /95834 bytes|95834 B|93\.6 KB/)
   assert.match(javascript, /45126 bytes|45126 B|44\.1 KB/)
+  assert.match(javascript, /Lighthouse 估计/)
+  assert.doesNotMatch(javascript, /本页测得/)
   assert.doesNotMatch(javascript, /已(优化|改善|解决)/)
+
+  const image = adviceFor('image-delivery-insight', {
+    evidence: [{ selector: 'img.hero', bytes: 7412 }],
+    savings: { lcp: 0, tbt: 0, fcp: 0, cls: 0, bytes: 7412 },
+  })
+  assert.match(image, /Lighthouse 估计.*可减少/)
+  assert.doesNotMatch(image, /可测得/)
 })
 
 test('advice falls back when parameter evidence is absent', () => {
@@ -115,6 +124,30 @@ test('findingsForPage preserves generated line and column when present', () => {
     ] } } },
   }
   assert.deepEqual(findingsForPage(lhr)[0].evidence[0].generatedPosition, { line: 2, column: 5 })
+})
+
+test('source-only line and column evidence is retained and used by advice', () => {
+  const lhr = {
+    categories: { performance: { auditRefs: [{ id: 'forced-reflow-insight', group: 'diagnostics' }] } },
+    audits: { 'forced-reflow-insight': { id: 'forced-reflow-insight', score: 0, scoreDisplayMode: 'numeric', details: { type: 'table', items: [
+      { lineNumber: 11, columnNumber: 4 },
+    ] } } },
+  }
+  const [finding] = findingsForPage(lhr)
+  assert.deepEqual(finding.evidence, [{ generatedPosition: { line: 11, column: 4 } }])
+  assert.match(finding.advice, /生成文件位置 12:5/)
+})
+
+test('findingsForPage normalizes sourceLocation evidence', () => {
+  const lhr = {
+    categories: { performance: { auditRefs: [{ id: 'forced-reflow-insight', group: 'diagnostics' }] } },
+    audits: { 'forced-reflow-insight': { id: 'forced-reflow-insight', score: 0, scoreDisplayMode: 'numeric', details: { type: 'table', items: [
+      { sourceLocation: { file: 'src/app.js', line: 12, column: 3, name: 'renderList' } },
+    ] } } },
+  }
+  const [finding] = findingsForPage(lhr)
+  assert.deepEqual(finding.evidence[0].sourceLocation, { file: 'src/app.js', line: 12, column: 3, name: 'renderList' })
+  assert.match(finding.advice, /src\/app\.js:12:3/)
 })
 
 test('source evidence without a valid generated position remains file-only', () => {

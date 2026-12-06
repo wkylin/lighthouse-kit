@@ -41,6 +41,12 @@ function evidenceOf(row) {
   const column = num(row.columnNumber)
   if (Number.isInteger(line) && line >= 0 && Number.isInteger(column) && column >= 0)
     e.generatedPosition = { line, column }
+  const source = row.sourceLocation
+  if (source && typeof source.file === 'string'
+    && Number.isInteger(source.line) && source.line >= 0
+    && Number.isInteger(source.column) && source.column >= 0) {
+    e.sourceLocation = { file: source.file, line: source.line, column: source.column, ...(typeof source.name === 'string' ? { name: source.name } : {}) }
+  }
   const node = row.type === 'node' ? row : row.node
   if (node?.selector) e.selector = node.selector
   if (node?.snippet) e.snippet = node.snippet
@@ -50,7 +56,7 @@ function evidenceOf(row) {
   if (ms !== undefined) e.ms = Math.round(ms)
   const bytes = num(row.wastedBytes) ?? num(row.transferSize) ?? num(row.totalBytes)
   if (bytes !== undefined) e.bytes = Math.round(bytes)
-  return e.url || e.selector || e.label || e.ms !== undefined || e.bytes !== undefined ? e : null
+  return e.url || e.selector || e.label || e.generatedPosition || e.sourceLocation || e.ms !== undefined || e.bytes !== undefined ? e : null
 }
 
 function rowsOf(details) {

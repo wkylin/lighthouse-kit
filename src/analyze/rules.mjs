@@ -221,8 +221,8 @@ export function adviceFor(id, { evidence = [], savings = {} } = {}) {
     const bytes = finitePositive(savings?.bytes) ?? finitePositive(first('bytes'))
     const row = firstBy((e) => finitePositive(e?.bytes) !== undefined)
     const details = []
-    if (bytes !== undefined) details.push(`本页测得未使用 JavaScript 共约 ${fmtKb(bytes)}（${Math.round(bytes)} bytes）`)
-    if (row?.url && finitePositive(row.bytes) !== undefined) details.push(`其中 ${row.url} 约 ${fmtKb(row.bytes)}（${Math.round(row.bytes)} bytes）`)
+    if (bytes !== undefined) details.push(`Lighthouse 估计本页未使用 JavaScript 共约 ${fmtKb(bytes)}（${Math.round(bytes)} bytes）`)
+    if (row?.url && finitePositive(row.bytes) !== undefined) details.push(`其中 ${row.url} Lighthouse 估计约 ${fmtKb(row.bytes)}（${Math.round(row.bytes)} bytes）`)
     const location = evidenceLocation(row)
     if (location) details.push(location)
     if (finitePositive(savings?.lcp) !== undefined) details.push(`Lighthouse 估计潜在节省约 ${fmtMs(savings.lcp)} 的 LCP`)
@@ -290,7 +290,7 @@ export function adviceFor(id, { evidence = [], savings = {} } = {}) {
 
   if (id === 'image-delivery-insight') {
     const row = firstBy((e) => finitePositive(e?.bytes) !== undefined)
-    if (row) return `${base}；本页该图片可测得约 ${fmtKb(row.bytes)}（${Math.round(row.bytes)} bytes）可减少${row.selector ? `，元素选择器为 ${row.selector}` : ''}${evidenceLocation(row)}。`
+    if (row) return `${base}；Lighthouse 估计该图片可减少约 ${fmtKb(row.bytes)}（${Math.round(row.bytes)} bytes）${row.selector ? `，元素选择器为 ${row.selector}` : ''}${evidenceLocation(row)}。`
   }
 
   if (id === 'third-parties-insight') {
