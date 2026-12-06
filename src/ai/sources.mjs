@@ -86,41 +86,221 @@ export async function collectSources(finding, config, memo = new Map()) {
 const normalized = (value) => path.posix.normalize(posix(value)).replace(/^\.\//, '')
 const withoutExtension = (value) => value.replace(/\.[^/.]+$/, '')
 
-function importSpecifiers(text) {
-  let visible = ''
-  let quote = ''
-  let escaped = false
-  for (let i = 0; i < text.length; i++) {
-    const char = text[i]
-    const next = text[i + 1]
-    if (quote) {
-      visible += char
-      if (escaped) escaped = false
-      else if (char === '\\') escaped = true
-      else if (char === quote) quote = ''
-    } else if (char === '"' || char === "'" || char === '`') {
-      quote = char
-      visible += char
-    } else if (char === '/' && next === '/') {
-      while (i < text.length && text[i] !== '\n') { visible += ' '; i++ }
-      if (i < text.length) visible += '\n'
-    } else if (char === '/' && next === '*') {
-      visible += '  '
-      i += 2
-      while (i < text.length && !(text[i] === '*' && text[i + 1] === '/')) {
-        visible += text[i] === '\n' ? '\n' : ' '
-        i++
-      }
-      if (i < text.length) { visible += '  '; i++ }
+function skipString(text, start) {
+  const quote = text[start]
+  let value = ''
+  for (let i = start + 1; i < text.length; i++) {
+    if (text[i] === quote) return { end: i + 1, value }
+    if (text[i] === '\\' && i + 1 < text.length) {
+      value += text[i + 1]
+      i++
     } else {
-      visible += char
+      value += text[i]
     }
   }
+  return { end: text.length, value: '' }
+}
+
+function skipRegex(text, start) {
+  let inClass = false
+  for (let i = start + 1; i < text.length; i++) {
+    if (text[i] === '\\') { i++; continue }
+    if (text[i] === '[') inClass = true
+    else if (text[i] === ']') inClass = false
+    else if (text[i] === '/' && !inClass) {
+      while (/[a-z]/i.test(text[i + 1] ?? '')) i++
+      return i + 1
+    } else if (text[i] === '\n') {
+      return i
+    }
+  }
+  return text.length
+}
+
+function regexCanStartAfter(token) {
+  if (!token) return true
+  if (token.type === 'id') return new Set(['await', 'case', 'delete', 'do', 'else', 'in', 'instanceof', 'new', 'of', 'return', 'throw', 'typeof', 'void', 'yield']).has(token.value)
+  if (token.type === 'string' || token.type === 'number' || token.type === 'template') return false
+  return token.controlClose === true || ![')', ']', '++', '--'].includes(token.value)
+}
+
+function skipTemplate(text, start) {
+  for (let i = start + 1; i < text.length; i++) {
+    if (text[i] === '\\') { i++; continue }
+    if (text[i] === '`') return i + 1
+    if (text[i] === '$' && text[i + 1] === '{') {
+      i = skipTemplateExpression(text, i + 2) - 1
+    }
+  }
+  return text.length
+}
+
+function templateExpressions(text, start) {
+  const expressions = []
+  for (let i = start + 1; i < text.length; i++) {
+    if (text[i] === '\\') { i++; continue }
+    if (text[i] === '`') return { end: i + 1, expressions }
+    if (text[i] === '$' && text[i + 1] === '{') {
+      const end = skipTemplateExpression(text, i + 2)
+      if (end > i + 2 && text[end - 1] === '}')
+        expressions.push(...importTokens(text.slice(i + 2, end - 1)))
+      i = end - 1
+    }
+  }
+  return { end: text.length, expressions }
+}
+
+function skipTemplateExpression(text, start) {
+  let depth = 1
+  let previous = null
+  const parens = []
+  for (let i = start; i < text.length;) {
+    const char = text[i]
+    const next = text[i + 1]
+    if (/\s/.test(char)) { i++; continue }
+    if (char === '/' && next === '/') {
+      i += 2
+      while (i < text.length && text[i] !== '\n') i++
+      continue
+    }
+    if (char === '/' && next === '*') {
+      i += 2
+      while (i < text.length && !(text[i] === '*' && text[i + 1] === '/')) i++
+      i = Math.min(text.length, i + 2)
+      continue
+    }
+    if (char === '"' || char === "'") {
+      const string = skipString(text, i)
+      previous = { type: 'string', value: '' }
+      i = string.end
+      continue
+    }
+    if (char === '`') {
+      i = skipTemplate(text, i)
+      previous = { type: 'template', value: '' }
+      continue
+    }
+    if (char === '/' && regexCanStartAfter(previous)) {
+      i = skipRegex(text, i)
+      previous = { type: 'regex', value: '' }
+      continue
+    }
+    if (/[A-Za-z_$]/.test(char)) {
+      const begin = i++
+      while (i < text.length && /[\w$]/.test(text[i])) i++
+      previous = { type: 'id', value: text.slice(begin, i) }
+      continue
+    }
+    if (char === '{') depth++
+    else if (char === '}' && --depth === 0) return i + 1
+    else if (char === '(') parens.push(previous?.type === 'id' && ['catch', 'for', 'if', 'switch', 'while', 'with'].includes(previous.value))
+    else if (char === ')') parens.pop()
+    previous = { type: 'punct', value: char, controlClose: char === ')' && parens.at(-1) === true }
+    i++
+  }
+  return text.length
+}
+
+function importTokens(text) {
+  const tokens = []
+  const parens = []
+  let lineBreak = false
+  let previous = null
+  for (let i = 0; i < text.length;) {
+    const char = text[i]
+    const next = text[i + 1]
+    if (/\s/.test(char)) {
+      if (char === '\n' || char === '\r') lineBreak = true
+      i++
+      continue
+    }
+    if (char === '/' && next === '/') {
+      i += 2
+      while (i < text.length && text[i] !== '\n') i++
+      continue
+    }
+    if (char === '/' && next === '*') {
+      i += 2
+      while (i < text.length && !(text[i] === '*' && text[i + 1] === '/')) {
+        if (text[i] === '\n' || text[i] === '\r') lineBreak = true
+        i++
+      }
+      i = Math.min(text.length, i + 2)
+      continue
+    }
+    let token
+    if (char === '"' || char === "'") {
+      const string = skipString(text, i)
+      token = { type: 'string', value: string.value }
+      i = string.end
+    } else if (char === '`') {
+      const template = templateExpressions(text, i)
+      tokens.push(...template.expressions)
+      token = { type: 'template', value: '' }
+      i = template.end
+    } else if (char === '/' && regexCanStartAfter(previous)) {
+      token = { type: 'regex', value: '' }
+      i = skipRegex(text, i)
+    } else if (/[A-Za-z_$]/.test(char)) {
+      const begin = i++
+      while (i < text.length && /[\w$]/.test(text[i])) i++
+      token = { type: 'id', value: text.slice(begin, i) }
+    } else if (/[0-9]/.test(char)) {
+      const begin = i++
+      while (i < text.length && /[\w.]/.test(text[i])) i++
+      token = { type: 'number', value: text.slice(begin, i) }
+    } else {
+      let value = char
+      if (['=>', '?.', '++', '--', '&&', '||', '??', '==', '!=', '+=', '-='].includes(char + next)) {
+        value += next
+        i += 2
+      } else {
+        i++
+      }
+      token = { type: 'punct', value }
+      if (value === '(') parens.push(previous?.type === 'id' && ['catch', 'for', 'if', 'switch', 'while', 'with'].includes(previous.value))
+      if (value === ')') token.controlClose = parens.pop() === true
+    }
+    token.lineBreakBefore = lineBreak
+    tokens.push(token)
+    lineBreak = false
+    previous = token
+  }
+  return tokens
+}
+
+function importSpecifiers(text) {
+  const tokens = importTokens(text)
   const found = []
-  const pattern = /\b(?:import|export)\s+(?:[^'";]*?\s+from\s*)?(['"])([^'"]+)\1|\b(?:import|require)\s*\(\s*(['"])([^'"]+)\3\s*\)/g
-  for (const match of visible.matchAll(pattern)) {
-    const specifier = match[2] ?? match[4]
-    if (specifier && specifier.length <= 512) found.push(specifier)
+  const add = (token) => {
+    if (token?.type === 'string' && token.value.length <= 512) found.push(token.value)
+  }
+  for (let i = 0; i < tokens.length; i++) {
+    const token = tokens[i]
+    if (token.type !== 'id' || (token.value !== 'import' && token.value !== 'export' && token.value !== 'require')) continue
+    if (tokens[i - 1]?.value === '.' || tokens[i - 1]?.value === '?.') continue
+    const next = tokens[i + 1]
+    if (token.value === 'require' || (token.value === 'import' && next?.value === '(')) {
+      if (token.value === 'require' && next?.value !== '(') continue
+      if (next?.value === '(' && tokens[i + 2]?.type === 'string' && tokens[i + 3]?.value === ')') add(tokens[i + 2])
+      continue
+    }
+    if (token.value === 'import' && next?.type === 'string') {
+      add(next)
+      continue
+    }
+    let depth = 0
+    for (let j = i + 1; j < Math.min(tokens.length, i + 128); j++) {
+      const current = tokens[j]
+      if (depth === 0 && current.value === ';') break
+      if (depth === 0 && current.lineBreakBefore && j > i + 1 && current.type === 'id' && ['export', 'import'].includes(current.value)) break
+      if (depth === 0 && current.type === 'id' && current.value === 'from') {
+        add(tokens[j + 1])
+        break
+      }
+      if (['(', '[', '{'].includes(current.value)) depth++
+      else if ([')', ']', '}'].includes(current.value)) depth = Math.max(0, depth - 1)
+    }
   }
   return found
 }

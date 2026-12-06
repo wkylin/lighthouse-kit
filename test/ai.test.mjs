@@ -203,6 +203,10 @@ test('project context finds relative and aliased importers for a source file', a
     'src/other/Target.js': 'export const unrelated = true',
     'src/views/Unrelated.js': "import { unrelated } from '../other/Target.js'\nexport { unrelated }",
     'src/views/Commented.js': "// import { target } from '../components/Target.js'\nconst marker = 'no import'",
+    'src/views/StringLiteral.js': `const example = "import { target } from '../components/Target.js'"`,
+    'src/views/TemplateLiteral.js': "const example = `import { target } from '../components/Target.js'`",
+    'src/views/TemplateExpression.js': "const example = `loaded: ${import('../components/Target.js')}`",
+    'src/views/RegexLiteral.js': String.raw`const example = /import \{ target \} from '\.\.\/components\/Target\.js'/`,
     'package.json': JSON.stringify({ packageManager: 'pnpm@9.1.0', scripts: { build: 'TOKEN=BUILD_SECRET vite build' }, devDependencies: { vite: '6.0.0' } }),
     'tsconfig.json': JSON.stringify({ compilerOptions: { baseUrl: '.', paths: { '@app/*': ['src/*'] } } }),
     'vite.config.mjs': 'VITE_CONFIG_SECRET',
@@ -211,8 +215,10 @@ test('project context finds relative and aliased importers for a source file', a
   const context = tasks.tasks[0].prompt
   assert.ok(context.includes('src/views/Relative.js'))
   assert.ok(context.includes('src/features/Aliased.js'))
+  assert.ok(context.includes('src/views/TemplateExpression.js'))
   assert.ok(!context.includes('src/views/Unrelated.js'))
   assert.ok(!context.includes('src/views/Commented.js'))
+  for (const literal of ['StringLiteral.js', 'TemplateLiteral.js', 'RegexLiteral.js']) assert.ok(!context.includes(literal), literal)
   for (const secret of ['RELATIVE_IMPORTER_CONTENT', 'ALIASED_IMPORTER_CONTENT', 'BUILD_SECRET', 'VITE_CONFIG_SECRET']) assert.ok(!context.includes(secret), secret)
   assert.ok(context.includes('Build configuration files: package.json, tsconfig.json, vite.config.mjs'))
   assert.ok(context.includes('package manager: pnpm'))
