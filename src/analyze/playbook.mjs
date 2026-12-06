@@ -22,7 +22,7 @@ function classifyImpact(finding) {
 }
 
 function isThirdPartyFile(file) {
-  return file.includes('(node_modules)')
+  return file.includes('(node_modules)') || /(?:^|[\\/])node_modules(?:[\\/]|$)/.test(file)
 }
 
 function classifyEffort(finding) {

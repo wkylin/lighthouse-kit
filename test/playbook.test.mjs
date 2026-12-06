@@ -67,6 +67,19 @@ test('third-party-only evidence is high effort', () => {
   assert.match(result.plan[0].reasons[1], /third-party code only/)
 })
 
+test('third-party-only evidence detects node_modules paths without explicit flags', () => {
+  const modulePath = finding('module-path', { impactTotal: 100 })
+  modulePath.evidence = [{ modules: [{ file: '/workspace/app/node_modules/pkg/index.js', share: 1 }] }]
+  const sourcePath = finding('source-path', { impactTotal: 100 })
+  sourcePath.evidence = [{ source: { file: 'node_modules/pkg/index.js', share: 1 } }]
+
+  const result = classifyPlaybook([modulePath, sourcePath])
+
+  assert.deepEqual(result.plan.map((item) => item.finding.id), ['module-path', 'source-path'])
+  assert.deepEqual(result.doFirst, [])
+  assert.ok(result.plan.every((item) => item.effort === 'high'))
+})
+
 test('unknown effort is unclassified', () => {
   const noSource = finding('no-source', { impactTotal: 100 })
   noSource.evidence = [{ label: 'legacy evidence without source metadata' }]
