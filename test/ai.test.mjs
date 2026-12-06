@@ -4,6 +4,8 @@ import os from 'node:os'
 import path from 'node:path'
 import test from 'node:test'
 import { carryForwardAi, collectSources, enrichWithAi } from '../src/ai/index.mjs'
+import { prepareTasks } from '../src/ai/prompt.mjs'
+import { collectProjectContext } from '../src/ai/sources.mjs'
 import { normalizeConfig } from '../src/config.mjs'
 
 const KEY_ENV = 'LHKIT_TEST_AI_KEY'
@@ -191,6 +193,50 @@ test('source context honors budgets and locates exact evidence in long files', a
   assert.ok(source.truncated)
   assert.equal(source.startLine, text.slice(0, text.indexOf(source.text)).split('\n').length)
   assert.match(source.hash, /^[a-f0-9]{64}$/)
+})
+
+test('project context finds relative and aliased importers for a source file', async () => {
+  const root = await project({
+    'src/components/Target.js': 'export const target = true',
+    'src/views/Relative.js': "import { target } from '../components/Target.js'\nRELATIVE_IMPORTER_CONTENT\nexport { target }",
+    'src/features/Aliased.js': "import { target } from '@app/components/Target'\nALIASED_IMPORTER_CONTENT\nexport { target }",
+    'src/other/Target.js': 'export const unrelated = true',
+    'src/views/Unrelated.js': "import { unrelated } from '../other/Target.js'\nexport { unrelated }",
+    'src/views/Commented.js': "// import { target } from '../components/Target.js'\nconst marker = 'no import'",
+    'package.json': JSON.stringify({ packageManager: 'pnpm@9.1.0', scripts: { build: 'TOKEN=BUILD_SECRET vite build' }, devDependencies: { vite: '6.0.0' } }),
+    'tsconfig.json': JSON.stringify({ compilerOptions: { baseUrl: '.', paths: { '@app/*': ['src/*'] } } }),
+    'vite.config.mjs': 'VITE_CONFIG_SECRET',
+  })
+  const tasks = await prepareTasks(analysisWith([finding('target', ['src/components/Target.js'])]), configFor(root))
+  const context = tasks.tasks[0].prompt
+  assert.ok(context.includes('src/views/Relative.js'))
+  assert.ok(context.includes('src/features/Aliased.js'))
+  assert.ok(!context.includes('src/views/Unrelated.js'))
+  assert.ok(!context.includes('src/views/Commented.js'))
+  for (const secret of ['RELATIVE_IMPORTER_CONTENT', 'ALIASED_IMPORTER_CONTENT', 'BUILD_SECRET', 'VITE_CONFIG_SECRET']) assert.ok(!context.includes(secret), secret)
+  assert.ok(context.includes('Build configuration files: package.json, tsconfig.json, vite.config.mjs'))
+  assert.ok(context.includes('package manager: pnpm'))
+  assert.ok(context.includes('configured scripts: build'))
+  assert.ok(context.includes('build tools: vite'))
+})
+
+test('project context does not read or report excluded importer files', async () => {
+  const root = await project({
+    'src/components/Target.js': 'export const target = true',
+    'src/views/Included.js': "import { target } from '../components/Target.js'\nexport { target }",
+    'src/private/Excluded.js': "import { target } from '../components/Target.js'\nEXCLUDED_IMPORTER_CONTENT",
+    'outside/External.js': "import { target } from '../src/components/Target.js'\nOUTSIDE_IMPORTER_CONTENT",
+  })
+  await fs.symlink(path.join(root, 'outside/External.js'), path.join(root, 'src/views/External.js'))
+  const cfg = configFor(root, { exclude: ['**/private/**'] })
+  const memo = new Map()
+  const context = await collectProjectContext([{ file: 'src/components/Target.js' }], cfg, memo)
+  assert.ok(context.includes('src/views/Included.js'))
+  for (const hidden of ['Excluded.js', 'EXCLUDED_IMPORTER_CONTENT', 'External.js', 'OUTSIDE_IMPORTER_CONTENT']) {
+    assert.ok(!context.includes(hidden), hidden)
+  }
+  assert.ok(!memo.has(await fs.realpath(path.join(root, 'src/private/Excluded.js'))))
+  assert.ok(!memo.has(await fs.realpath(path.join(root, 'src/views/External.js'))))
 })
 
 test('symlinks cannot bypass custom exclusions or build output exclusions', async () => {

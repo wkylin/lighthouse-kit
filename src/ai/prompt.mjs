@@ -1,4 +1,4 @@
-import { collectSources } from './sources.mjs'
+import { collectProjectContext, collectSources } from './sources.mjs'
 
 export function systemFor(ai) {
   return [
@@ -17,7 +17,7 @@ export function systemFor(ai) {
   ].filter(Boolean).join('\n')
 }
 
-export function promptFor(finding, sources, origin) {
+export function promptFor(finding, sources, origin, projectContext = '') {
   const code = sources.map((s) => `### ${JSON.stringify(s.file)}（起始行 ${s.startLine}${s.truncated ? '；仅部分源码，上下文已截断' : '；完整文件'}）\n\`\`\`\n${s.text}\n\`\`\``)
   return [
     `目标站点：${origin}`,
@@ -27,6 +27,7 @@ export function promptFor(finding, sources, origin) {
     `证据：${JSON.stringify(finding.evidence)}`,
     `规则库建议：${finding.advice}`,
     '相关源码：', ...code,
+    projectContext ? `项目上下文（导入关系与安全构建配置）：\n${projectContext}` : '',
   ].join('\n')
 }
 
@@ -36,7 +37,10 @@ export async function prepareTasks(analysis, config) {
   for (const finding of analysis.findings) {
     if (tasks.length >= config.ai.maxFindings) break
     const sources = await collectSources(finding, config, memo)
-    if (sources.length) tasks.push({ finding, sources, prompt: promptFor(finding, sources, analysis.round.origin) })
+    if (sources.length) {
+      const projectContext = await collectProjectContext(sources, config, memo)
+      tasks.push({ finding, sources, prompt: promptFor(finding, sources, analysis.round.origin, projectContext) })
+    }
   }
   return { system: systemFor(config.ai), tasks }
 }
