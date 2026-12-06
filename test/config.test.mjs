@@ -90,6 +90,19 @@ test('defaults', () => {
   assert.equal(c.chromePath, null)
 })
 
+test('formFactor accepts mobile and desktop but rejects other values', () => {
+  const raw = { serve: { url: 'https://x.test' }, pages: ['/'] }
+  assert.equal(norm(raw).formFactor, 'mobile')
+  assert.equal(norm(raw, { formFactor: 'mobile' }).formFactor, 'mobile')
+  assert.equal(norm(raw, { formFactor: 'desktop' }).formFactor, 'desktop')
+  assert.equal(norm({ ...raw, formFactor: 'desktop' }).formFactor, 'desktop')
+  assert.equal(norm({ ...raw, formFactor: 'mobile' }, { formFactor: 'desktop' }).formFactor, 'desktop')
+  for (const formFactor of ['tablet', '', null, 1])
+    assert.throws(() => norm(raw, { formFactor }), ConfigError)
+  for (const formFactor of ['tablet', '', 1])
+    assert.throws(() => norm({ ...raw, formFactor }), ConfigError)
+})
+
 test('mode is command when command is set, static when static is set', () => {
   const cmd = norm({ serve: { command: 'npm run preview', url: 'http://localhost:4173', readyPath: '/home' }, pages: ['/'] })
   assert.equal(cmd.serve.mode, 'command')

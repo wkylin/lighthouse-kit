@@ -21,6 +21,7 @@ export function historyEntryFromRound(meta, pages) {
     lighthouseVersion: meta.lighthouseVersion,
     visit: meta.visit,
     formFactor: meta.formFactor,
+    scanProfile: meta.scanProfile ?? 'default',
     runs: meta.runs,
     git: meta.git,
     buildFingerprint: meta.buildFingerprint,
@@ -66,7 +67,8 @@ function comparable(a, b) {
     a.origin === b.origin &&
     major(a.lighthouseVersion) === major(b.lighthouseVersion) &&
     a.visit === b.visit &&
-    a.formFactor === b.formFactor
+    a.formFactor === b.formFactor &&
+    (a.scanProfile ?? 'default') === (b.scanProfile ?? 'default')
   )
 }
 

@@ -24,7 +24,7 @@ test('historyEntryFromRound keeps median scores and metrics of the pages that su
   ]
   const e = historyEntryFromRound(meta, pages)
   assert.deepEqual(e, { roundId: 'r1', name: 'base', partial: false, origin: 'http://x', lighthouseVersion: '13.5.0', visit: 'first', formFactor: 'mobile', runs: 3,
-    git: { commit: 'abc', dirty: false }, buildFingerprint: 'f', finishedAt: '2026-11-24T00:00:00.000Z', pages: { '/a': { scores, metrics } } })
+    scanProfile: 'default', git: { commit: 'abc', dirty: false }, buildFingerprint: 'f', finishedAt: '2026-11-24T00:00:00.000Z', pages: { '/a': { scores, metrics } } })
 })
 
 test('append and read history in finishing order', async () => {
@@ -35,13 +35,15 @@ test('append and read history in finishing order', async () => {
   assert.deepEqual(await readHistory(path.join(out, 'nothing-here')), [])
 })
 
-test('comparable baseline needs same origin, lighthouse major, visit and formFactor, and skips partial rounds', () => {
+test('comparable baseline needs same origin, lighthouse major, visit, formFactor and scanProfile, and skips partial rounds', () => {
   const current = entry('now', '2026-11-24T10:00:00.000Z')
   const good = entry('good', '2026-11-24T05:00:00.000Z', { lighthouseVersion: '13.4.1', git: { commit: 'x', dirty: true } })
   const others = [
     entry('origin', '2026-11-24T06:00:00.000Z', { origin: 'https://staging.test' }),
     entry('major', '2026-11-24T07:00:00.000Z', { lighthouseVersion: '12.8.2' }),
     entry('visit', '2026-11-24T08:00:00.000Z', { visit: 'repeat' }),
+    entry('device', '2026-11-24T08:15:00.000Z', { formFactor: 'desktop' }),
+    entry('preset', '2026-11-24T08:20:00.000Z', { scanProfile: 'quick' }),
     entry('pages', '2026-11-24T08:30:00.000Z', { pages: { '/m/home': { scores, metrics } } }),
     entry('partial', '2026-11-24T09:00:00.000Z', { partial: true }),
     entry('later', '2026-11-24T11:00:00.000Z'),
@@ -49,6 +51,9 @@ test('comparable baseline needs same origin, lighthouse major, visit and formFac
   assert.equal(comparableBaseline([good, ...others, current], current).roundId, 'pages', 'a different page list is still comparable (pages are compared where both have them)')
   assert.equal(comparableBaseline([good, ...others.filter((e) => e.roundId !== 'pages'), current], current).roundId, 'good')
   assert.equal(comparableBaseline([...others.filter((e) => e.roundId !== 'pages'), current], current), null)
+  const legacy = entry('legacy', '2026-11-24T04:00:00.000Z')
+  delete legacy.scanProfile
+  assert.equal(comparableBaseline([legacy, current], current).roundId, 'legacy', 'old history metadata means default')
   assert.equal(comparableBaseline([good, current], { ...current, partial: true }), null, 'a partial round has no baseline')
 })
 

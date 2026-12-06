@@ -99,10 +99,23 @@ test('scan in url mode against a local fixture server produces overview, docs an
     await fs.access(path.join(round, f))
   await fs.access(path.join(scanned, '.lhkit', 'history', `${id}.json`))
   assert.equal((await roundMeta(scanned, id)).status, 'complete')
+  assert.equal((await roundMeta(scanned, id)).formFactor, 'mobile')
+  assert.equal((await roundMeta(scanned, id)).scanProfile, 'default')
   assert.ok(r.stdout.includes(path.join(round, 'index.html')))
   assert.ok(/\/a\s+性能/.test(r.stdout), 'one line per page')
   const log = await fs.readFile(path.join(round, 'logs', 'scan.log'), 'utf8')
   assert.ok(/\/a\s+性能/.test(log) && log.includes('总览：'), 'the scan output is also kept in logs/scan.log')
+})
+
+test('a desktop preset scan records its selected profile and Lighthouse device settings', async () => {
+  const dir = await projectWith({ serve: { url: s.origin }, pages: ['/'], formFactor: 'mobile' })
+  const r = await cli(['scan', '--preset', 'deep', '--form-factor', 'desktop', '--name', 'desktop-profile'], dir)
+  assert.equal(r.code, 0, `${r.stderr}\n${r.stdout}`)
+  const meta = await roundMeta(dir, 'desktop-profile')
+  assert.equal(meta.scanProfile, 'deep')
+  assert.equal(meta.formFactor, 'desktop')
+  const report = JSON.parse(await fs.readFile(path.join(dir, '.lhkit', 'runs', 'desktop-profile', 'pages', 'root', 'run-1', 'lighthouse.json'), 'utf8'))
+  assert.equal(report.configSettings.formFactor, 'desktop')
 })
 
 test('a missing .gitignore entry prints a hint and does not touch .gitignore', async () => {
@@ -231,6 +244,44 @@ test('an option the command does not take exits 2', async () => {
   const r = await cli(['analyze', '--runs', '3'], dir)
   assert.equal(r.code, 2)
   assert.match(r.stderr, /analyze.*--runs/)
+})
+
+test('invalid preset and form factor fail before round creation', async () => {
+  for (const command of ['run', 'scan']) {
+    for (const args of [['--preset', 'fast'], ['--form-factor', 'tablet']]) {
+      const dir = await projectWith({ serve: { url: s.origin }, pages: ['/'] })
+      const r = await cli([command, ...args], dir)
+      assert.equal(r.code, 2, `${command} ${args.join(' ')}`)
+      await assert.rejects(fs.access(path.join(dir, '.lhkit', 'runs')), 'invalid overrides must not create rounds')
+    }
+  }
+})
+
+test('quick and mobile CLI overrides pass validation', async () => {
+  const dir = await projectWith({ serve: { url: s.origin }, pages: ['/'], chromePath: '/nope/chrome' })
+  const r = await cli(['scan', '--preset', 'quick', '--form-factor', 'mobile'], dir)
+  assert.equal(r.code, 2)
+  assert.match(r.stderr, /chromePath/)
+  assert.doesNotMatch(r.stderr, /--preset|--form-factor/)
+  await assert.rejects(fs.access(path.join(dir, '.lhkit', 'runs')), 'Chrome validation must still happen before round creation')
+})
+
+test('preset and form-factor options are limited to run and scan', async () => {
+  const dir = await projectWith({ serve: { url: 'https://x.test' }, pages: ['/'] })
+  for (const option of ['--preset', '--form-factor']) {
+    for (const command of ['analyze', 'preview']) {
+      const r = await cli([command, option, 'quick'], dir)
+      assert.equal(r.code, 2, `${command} ${option}`)
+      assert.match(r.stderr, new RegExp(`${command}.*${option.slice(2)}`))
+    }
+  }
+})
+
+test('help lists preset and form-factor options for run and scan', async () => {
+  const r = await cli(['--help'], process.cwd())
+  assert.equal(r.code, 0)
+  assert.match(r.stdout, /--preset quick\|deep/)
+  assert.match(r.stdout, /--form-factor mobile\|desktop/)
 })
 
 test('a missing Chrome is one config error before anything starts', async () => {

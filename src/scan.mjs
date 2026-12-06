@@ -5,6 +5,7 @@ import path from 'node:path'
 import { createRequire } from 'node:module'
 import { pathToFileURL } from 'node:url'
 import lighthouse from 'lighthouse'
+import desktopConfig from 'lighthouse/core/config/desktop-config.js'
 import puppeteer from 'puppeteer-core'
 import { findChrome } from './chrome.mjs'
 import { loadTimedOut } from './docs/format.mjs'
@@ -136,7 +137,7 @@ async function runOnce({ config, url, pagePath, dir, signal, maxWaitForLoad, chr
       {
         output: 'json',
         logLevel: 'error',
-        formFactor: 'mobile',
+        formFactor: config.formFactor,
         throttlingMethod: 'simulate',
         onlyCategories: config.categories,
         maxWaitForLoad: enhancedMaxWaitForLoad,
@@ -145,7 +146,7 @@ async function runOnce({ config, url, pagePath, dir, signal, maxWaitForLoad, chr
         pauseAfterLoad: 1000,
         ...(profilingOptions.performance && profilingOptions.cpuSampling ? { additionalTraceCategories: 'disabled-by-default-v8.cpu_profiler' } : {}),
       },
-      undefined,
+      config.formFactor === 'desktop' ? desktopConfig : undefined,
       page,
     )
     if (!result) throw new Error('Lighthouse 没有返回结果')

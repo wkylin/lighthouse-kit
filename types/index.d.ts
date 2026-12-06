@@ -162,8 +162,8 @@ export interface UserConfig {
   runs?: number
   /** `'first'` 首次访问（默认，每次全新的浏览器）；`'repeat'` 回访（先预热一次，保留缓存和存储）。 */
   visit?: 'first' | 'repeat'
-  /** 目前只支持 `'mobile'`。 */
-  formFactor?: 'mobile'
+  /** Lighthouse 设备配置，默认 `'mobile'`。 */
+  formFactor?: 'mobile' | 'desktop'
   /** 默认五类全扫。 */
   categories?: Category[]
   /** Chrome 可执行文件路径；默认自动查找（也可用环境变量 CHROME_PATH）。 */

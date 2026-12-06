@@ -60,6 +60,17 @@ test('different origin, lighthouse major, visit or formFactor puts a warning lin
   assert.ok(!(await compareRounds(same, 'x', 'y')).md.includes('> 注意'), 'minor version differences are fine')
 })
 
+test('different scan profiles are identified as incomparable in explicit comparisons', async () => {
+  const out = await fs.mkdtemp(path.join(os.tmpdir(), 'lhkit-compare-'))
+  await round(out, 'default', { '/a': { perf: 40, lcp: 6000, tbt: 1500 } })
+  await round(out, 'deep', { '/a': { perf: 50, lcp: 5000, tbt: 900 } }, { scanProfile: 'deep', formFactor: 'desktop' })
+  const { md } = await compareRounds(out, 'default', 'deep')
+  const warning = md.split('\n').find((l) => l.startsWith('> 注意'))
+  assert.ok(warning?.includes('扫描配置') && warning.includes('设备'))
+  assert.ok(warning.includes('default') && warning.includes('deep'))
+  assert.ok(warning.includes('mobile') && warning.includes('desktop'))
+})
+
 test('a median row closes the table', async () => {
   const out = await fs.mkdtemp(path.join(os.tmpdir(), 'lhkit-compare-'))
   await round(out, 'base', { '/a': { perf: 40, lcp: 6000, tbt: 1500 }, '/b': { perf: 50, lcp: 5000, tbt: 900 }, '/c': { perf: 60, lcp: 4000, tbt: 300 } })

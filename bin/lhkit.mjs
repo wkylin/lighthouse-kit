@@ -13,10 +13,10 @@ export const HELP = `lhkit ${pkg.version} — 本地 Lighthouse 扫描、报告�
 
 命令：
   init [--force]                         生成 lhkit.config.mjs 模板
-  run [页面…] [--runs N] [--name X] [--url U] [--ai-dry-run]
+  run [页面…] [--runs N] [--name X] [--url U] [--preset quick|deep] [--form-factor mobile|desktop] [--ai-dry-run]
                                          全流程：构建 → 起服务 → 扫描 → 分析 → 文档 → 打开总览
   build                                  只构建
-  scan [页面…] [--runs N] [--name X] [--url U] [--ai-dry-run]
+  scan [页面…] [--runs N] [--name X] [--url U] [--preset quick|deep] [--form-factor mobile|desktop] [--ai-dry-run]
                                          不构建：起服务、扫描、分析、出文档，不打开浏览器
   analyze [轮次] [--ai-dry-run]           对已有轮次重新分析、重新生成文档
   preview [轮次]                          在浏览器打开总览

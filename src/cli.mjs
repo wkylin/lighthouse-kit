@@ -28,8 +28,8 @@ import { startTarget } from './serve/index.mjs'
 const ALLOWED = {
   init: ['force', 'config'],
   build: ['config'],
-  run: ['runs', 'name', 'url', 'max-pages', 'max-depth', 'ai-dry-run', 'config'],
-  scan: ['runs', 'name', 'url', 'max-pages', 'max-depth', 'ai-dry-run', 'config'],
+  run: ['runs', 'name', 'url', 'max-pages', 'max-depth', 'preset', 'form-factor', 'ai-dry-run', 'config'],
+  scan: ['runs', 'name', 'url', 'max-pages', 'max-depth', 'preset', 'form-factor', 'ai-dry-run', 'config'],
   analyze: ['ai-dry-run', 'config'],
   preview: ['config'],
   compare: ['config'],
@@ -44,6 +44,8 @@ const OPTIONS = {
   url: { type: 'string' },
   'max-pages': { type: 'string' },
   'max-depth': { type: 'string' },
+  preset: { type: 'string' },
+  'form-factor': { type: 'string' },
   'ai-dry-run': { type: 'boolean' },
   force: { type: 'boolean' },
 }
@@ -110,6 +112,18 @@ function parseLimit(value, name, minimum) {
   return n
 }
 
+function parsePreset(value) {
+  if (value == null) return 'default'
+  if (value !== 'quick' && value !== 'deep') throw new ConfigError("配置错误：--preset 只能是 'quick' 或 'deep'")
+  return value
+}
+
+function parseFormFactor(value) {
+  if (value == null) return undefined
+  if (value !== 'mobile' && value !== 'desktop') throw new ConfigError("配置错误：--form-factor 只能是 'mobile' 或 'desktop'")
+  return value
+}
+
 async function docsContext(outDir, meta, pages) {
   const entry = historyEntryFromRound(meta, pages)
   const entries = await readHistory(outDir)
@@ -141,9 +155,11 @@ async function renderOutputs(roundDir, analysis, config, meta) {
 
 async function runOrScan(command, values, positionals, ctx) {
   const { configDir } = ctx
+  const scanProfile = parsePreset(values.preset)
   const config = await loadConfig(configDir, {
     url: values.url, runs: parseRuns(values.runs),
     maxPages: parseLimit(values['max-pages'], 'max-pages', 1), maxDepth: parseLimit(values['max-depth'], 'max-depth', 0),
+    formFactor: parseFormFactor(values['form-factor']),
   })
   const requested = parsePages(positionals)
   let pages = requested.length ? requested : config.pages
@@ -154,7 +170,7 @@ async function runOrScan(command, values, positionals, ctx) {
     name: values.name ?? null,
     partial: requested.length > 0,
     pagesRequested: pages,
-    meta: { git: gitInfo(config.root), visit: config.visit, formFactor: config.formFactor, runs: config.runs },
+    meta: { git: gitInfo(config.root), visit: config.visit, formFactor: config.formFactor, runs: config.runs, scanProfile },
   })
   let meta = round.meta
   const logDir = path.join(round.dir, 'logs')

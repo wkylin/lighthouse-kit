@@ -68,6 +68,7 @@ export async function createRound(outDir, { name, partial, pagesRequested, meta 
     lighthouseVersion: '',
     visit: 'first',
     formFactor: 'mobile',
+    scanProfile: 'default',
     runs: 1,
     git: null,
     buildFingerprint: null,
@@ -83,7 +84,8 @@ export async function writeRoundMeta(dir, meta) {
 
 /** @returns {Promise<import('./types.mjs').RoundMeta>} */
 export async function readRoundMeta(dir) {
-  return JSON.parse(await fs.readFile(path.join(dir, 'round.json'), 'utf8'))
+  const meta = JSON.parse(await fs.readFile(path.join(dir, 'round.json'), 'utf8'))
+  return { ...meta, scanProfile: meta.scanProfile ?? 'default' }
 }
 
 /** 所有轮次，按开始时间升序。没有 round.json 的目录忽略。 */

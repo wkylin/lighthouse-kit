@@ -37,6 +37,16 @@ test('unnamed round dir is a local timestamp, named round uses the name, bad nam
     await assert.rejects(createRound(out, { name: bad, partial: false, pagesRequested: ['/'] }, at(4)), ConfigError, bad)
 })
 
+test('round metadata defaults scanProfile and reads older metadata as default', async () => {
+  const out = await tmp()
+  const round = await createRound(out, { name: null, partial: false, pagesRequested: ['/'] }, at(1))
+  assert.equal(round.meta.scanProfile, 'default')
+  const oldMeta = { ...round.meta }
+  delete oldMeta.scanProfile
+  await fs.writeFile(path.join(round.dir, 'round.json'), `${JSON.stringify(oldMeta)}\n`)
+  assert.equal((await readRoundMeta(round.dir)).scanProfile, 'default')
+})
+
 test('prune keeps named, partial, failed and the current round', async () => {
   const out = await tmp()
   const old1 = await createRound(out, { name: null, partial: false, pagesRequested: ['/'] }, at(1))

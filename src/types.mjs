@@ -4,7 +4,7 @@
 /** @typedef {{ mode: ServeMode, command?: string, url?: string, static?: string, port: number, readyPath: string, proxy: Record<string,string>, timeoutMs: number }} ServeConfig */
 /** @typedef {{ root: string, configFile: string|null, build: {command: string, env: Record<string,string>}|null, serve: ServeConfig,
  *   https: {enabled: boolean, port: number}, pages: string[], crawl: {enabled: boolean, maxPages: number, maxDepth: number, timeoutMs: number}, beforePage: ((ctx:{page:any, url:string, warmup:boolean}) => Promise<void>)|null,
- *   scenarios: (import('../types/index.d.ts').ScenarioConfig & {scope:'keyboard-focus'|'business'})[], runs: number, visit: 'first'|'repeat', formFactor: 'mobile', categories: string[], chromePath: string|null,
+ *   scenarios: (import('../types/index.d.ts').ScenarioConfig & {scope:'keyboard-focus'|'business'})[], runs: number, visit: 'first'|'repeat', formFactor: 'mobile'|'desktop', categories: string[], chromePath: string|null,
  *   sourceMap: {manifest: string|null, maps: string|null}, profiling:{performance:boolean,cpuSampling:boolean,heapSnapshot:boolean,maxSnapshotBytes:number,timeoutMs:number}, docs: {audiences: ('dev'|'lead')[], lang: 'zh-CN'},
  *   ai: {enabled: boolean, provider: import('../types/index.d.ts').AiProvider, model: string, apiKeyEnv: string, baseURL: string|null,
  *     responseFormat: 'auto'|'json-schema'|'json'|'text', timeoutMs: number, maxRetries: number, maxTokens: number,
@@ -39,7 +39,7 @@
 /** warnings：Lighthouse 的 runWarnings（例如加载超时），各次去重合并；旧轮次的 summary 没有这一项。 */
 /** @typedef {{ page:string, slug:string, ok:boolean, error:string|null, finalUrl:string|null, warnings?:string[], runs:{index:number, ok:boolean, error:string|null, scores:Scores|null, metrics:Metrics|null, memory?:MemoryMetrics|null, profiling?:RunProfiling|null, scenarios?:ScenarioResult[]|null, warnings?:string[]}[], representative:number|null, median:{scores:Scores, metrics:Metrics, memory?:MemorySummary|null, profiling?:ProfilingSummary|null}|null, memory?:MemorySummary|MemoryMetrics|null, profiling?:ProfilingSummary|null }} PageSummary */
 /** @typedef {{ id:string, name:string|null, partial:boolean, pagesRequested:string[], origin:string, startedAt:string, finishedAt:string|null,
- *   status:'running'|'complete'|'failed-pages'|'aborted', failedPages:string[], lighthouseVersion:string, visit:string, formFactor:string, runs:number,
+ *   status:'running'|'complete'|'failed-pages'|'aborted', failedPages:string[], lighthouseVersion:string, visit:string, formFactor:string, runs:number, scanProfile:'default'|'quick'|'deep',
  *   git:{commit:string, dirty:boolean}|null, buildFingerprint:string|null,
  *   discovery?:{maxPages:number,maxDepth:number,visited:number,limited:boolean,limitReasons:string[],errors:number,skipped:{url:string,reason:string}[]} }} RoundMeta */
 /** @typedef {{ url?:string, selector?:string, snippet?:string, label?:string, ms?:number, bytes?:number, generatedPosition?:{line:number,column:number}, source?:{file:string, share:number}|null, sourceLocation?:SourceLocation, modules?:{file:string,share:number,thirdParty:boolean}[] }} Evidence */
@@ -52,7 +52,7 @@
 /** @typedef {{ lcpElement:{selector:string, snippet:string}|null, lcpPhases:{phase:string, ms:number}[], topScripts:{url:string, ms:number, source:{file:string,share:number}|null}[] }} PageFacts */
 /** aiSent：真正发送给 AI 的内容；aiPlanned：--ai-dry-run 时本会发送的内容（不进文档）。 */
 /** @typedef {{ round:RoundMeta, pages:PageSummary[], findings:MergedFinding[], facts:Record<string,PageFacts>, aiSent:{finding:string, file:string, chars:number}[], aiPlanned?:{finding:string, file:string, chars:number}[] }} Analysis */
-/** @typedef {{ roundId:string, name:string|null, partial:boolean, origin:string, lighthouseVersion:string, visit:string, formFactor:string, runs:number,
+/** @typedef {{ roundId:string, name:string|null, partial:boolean, origin:string, lighthouseVersion:string, visit:string, formFactor:string, runs:number, scanProfile?:'default'|'quick'|'deep',
  *   git:{commit:string,dirty:boolean}|null, buildFingerprint:string|null, finishedAt:string, pages:Record<string,{scores:Scores, metrics:Metrics}> }} HistoryEntry */
 
 export {}

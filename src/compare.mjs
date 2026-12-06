@@ -22,7 +22,7 @@ const major = (v) => String(v ?? '').split('.')[0]
 
 function describe(meta) {
   const git = meta.git ? `，提交 ${meta.git.commit.slice(0, 7)}${meta.git.dirty ? '（有未提交改动）' : ''}` : ''
-  return `${label(meta)}：${meta.origin}，Lighthouse ${meta.lighthouseVersion}，${VISIT_LABELS[meta.visit] ?? meta.visit}，每页 ${meta.runs} 次，${fmtTime(meta.finishedAt)}${git}`
+  return `${label(meta)}：${meta.origin}，Lighthouse ${meta.lighthouseVersion}，${VISIT_LABELS[meta.visit] ?? meta.visit}，${meta.formFactor}，${meta.scanProfile ?? 'default'} 扫描配置，每页 ${meta.runs} 次，${fmtTime(meta.finishedAt)}${git}`
 }
 
 function differences(a, b) {
@@ -31,6 +31,8 @@ function differences(a, b) {
   if (major(a.lighthouseVersion) !== major(b.lighthouseVersion)) diff.push(`Lighthouse 版本（${a.lighthouseVersion} / ${b.lighthouseVersion}）`)
   if (a.visit !== b.visit) diff.push(`访问方式（${VISIT_LABELS[a.visit] ?? a.visit} / ${VISIT_LABELS[b.visit] ?? b.visit}）`)
   if (a.formFactor !== b.formFactor) diff.push(`设备（${a.formFactor} / ${b.formFactor}）`)
+  if ((a.scanProfile ?? 'default') !== (b.scanProfile ?? 'default'))
+    diff.push(`扫描配置（${a.scanProfile ?? 'default'} / ${b.scanProfile ?? 'default'}）`)
   if (a.runs !== b.runs) diff.push(`每页次数（${a.runs} / ${b.runs}）`)
   return diff
 }

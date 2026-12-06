@@ -72,7 +72,7 @@ function portOf(url, label = 'serve.url') {
  * @param {object} raw
  * @param {string} root 项目根目录（绝对路径）
  * @param {string|null} configFile 配置文件路径；直接扫描 URL 时为 null
- * @param {{url?: string, runs?: number, maxPages?: number, maxDepth?: number}} [overrides]
+ * @param {{url?: string, runs?: number, maxPages?: number, maxDepth?: number, formFactor?: 'mobile'|'desktop'}} [overrides]
  * @returns {import('./types.mjs').Config}
  */
 export function normalizeConfig(raw, root, configFile, overrides = {}) {
@@ -150,8 +150,8 @@ export function normalizeConfig(raw, root, configFile, overrides = {}) {
   if (!Number.isInteger(runs) || runs < 1) fail('runs 必须是 ≥ 1 的整数')
   const visit = raw.visit ?? 'first'
   if (visit !== 'first' && visit !== 'repeat') fail("visit 只能是 'first' 或 'repeat'")
-  const formFactor = raw.formFactor ?? 'mobile'
-  if (formFactor !== 'mobile') fail("第一版只支持 formFactor: 'mobile'")
+  const formFactor = overrides.formFactor !== undefined ? overrides.formFactor : raw.formFactor ?? 'mobile'
+  if (formFactor !== 'mobile' && formFactor !== 'desktop') fail("formFactor 只能是 'mobile' 或 'desktop'")
   if (raw.beforePage != null && typeof raw.beforePage !== 'function') fail('beforePage 必须是函数')
   if (raw.scenarios != null && typeof raw.scenarios !== 'boolean' && (!Array.isArray(raw.scenarios) || raw.scenarios.length > 20))
     fail('scenarios 必须是布尔值或最多 20 项的数组')
@@ -287,7 +287,7 @@ export function normalizeConfig(raw, root, configFile, overrides = {}) {
 /**
  * 在 cwd 查找并读取配置文件；没有配置时可用 --url 直接扫描。
  * @param {string} cwd
- * @param {{url?: string, runs?: number, maxPages?: number, maxDepth?: number}} [overrides]
+ * @param {{url?: string, runs?: number, maxPages?: number, maxDepth?: number, formFactor?: 'mobile'|'desktop'}} [overrides]
  * @returns {Promise<import('./types.mjs').Config>}
  */
 export async function loadConfig(cwd, overrides = {}) {
