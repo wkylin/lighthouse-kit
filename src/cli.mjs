@@ -23,6 +23,7 @@ import { writeIndex } from './report/index-page.mjs'
 import { createRound, pruneRounds, readRoundMeta, resolveRound, staleRoundsHint, writeRoundMeta } from './round.mjs'
 import { scanRound } from './scan.mjs'
 import { startTarget } from './serve/index.mjs'
+import { pagesForPreset } from './scan-profile.mjs'
 
 /** 每个命令接受的参数；给了用不上的参数直接报错，而不是悄悄忽略。 */
 const ALLOWED = {
@@ -162,13 +163,14 @@ async function runOrScan(command, values, positionals, ctx) {
     formFactor: parseFormFactor(values['form-factor']),
   })
   const requested = parsePages(positionals)
-  let pages = requested.length ? requested : config.pages
+  const selection = pagesForPreset({ preset: scanProfile, requestedPages: requested, config })
+  let pages = selection.pages
   // 先找 Chrome：找不到就是一条配置错误，不用等构建和起服务。
   const chromePath = findChrome(config)
   gitignoreHint(config, ctx.log)
   const round = await createRound(config.outDir, {
     name: values.name ?? null,
-    partial: requested.length > 0,
+    partial: requested.length > 0 && !selection.discover,
     pagesRequested: pages,
     meta: { git: gitInfo(config.root), visit: config.visit, formFactor: config.formFactor, runs: config.runs, scanProfile },
   })
@@ -186,9 +188,12 @@ async function runOrScan(command, values, positionals, ctx) {
     if (ac.signal.aborted) throw new BuildError('已中断', null)
     target = await startTarget(config, { log, logDir, signal: ac.signal })
     let origin = target.origin
-    if (!requested.length && config.crawl.enabled) {
+    if (selection.discover) {
       log.info(`自动发现页面：最多 ${config.crawl.maxPages} 页，链接深度 ${config.crawl.maxDepth}`)
-      const discovered = await discoverPages({ config, origin, chromePath, signal: ac.signal, log })
+      const discovered = await discoverPages({
+        config, origin, chromePath, signal: ac.signal, log,
+        startPages: selection.seeds,
+      })
       origin = discovered.origin
       pages = discovered.pages
       meta = {

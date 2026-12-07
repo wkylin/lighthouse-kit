@@ -68,6 +68,43 @@ test('discovery combines namespace-aware sitemap indexes, rendered SPA links and
   assert.ok(!s.requests.includes('/logout') && !s.requests.includes('/download'))
 })
 
+test('deep preset discovers from multiple configured seeds within limits', async t => {
+  const s = await fixture(t)
+  const outside = await fixture(t)
+  s.routes.set('/alpha', html('<a href="/alpha-linked">Alpha linked</a><a href="/logout">Logout</a><a href="' + outside.origin + '/external">External</a>'))
+  s.routes.set('/beta', html('<a href="/beta-linked">Beta linked</a>'))
+  s.routes.set('/alpha-linked', html('Alpha linked'))
+  s.routes.set('/beta-linked', html('Beta linked'))
+  s.routes.set('/sitemap.xml', xml(`<urlset><url><loc>${outside.origin}/foreign</loc></url></urlset>`))
+
+  const result = await s.discover({}, { startPages: ['/alpha', '/beta'] })
+  assert.deepEqual(new Set(result.pages), new Set(['/alpha', '/beta', '/alpha-linked', '/beta-linked']))
+  assert.equal(result.limited, false)
+  assert.equal(result.errors, 0)
+  assert.ok(s.requests.includes('/alpha') && s.requests.includes('/beta'))
+  assert.ok(!s.requests.includes('/logout'))
+  assert.deepEqual(outside.requests, [])
+
+  const byCount = await s.discover({ crawl: { maxPages: 2 } }, { startPages: ['/alpha', '/beta'] })
+  assert.deepEqual(byCount.pages, ['/alpha', '/beta'])
+  assert.equal(byCount.limited, true)
+  assert.ok(byCount.limitReasons.some(reason => /页面数/.test(reason)))
+
+  s.requests.length = 0
+  const beyondSeedLimit = await s.discover({ crawl: { maxPages: 1 } }, { startPages: ['/alpha', '/beta'] })
+  assert.deepEqual(beyondSeedLimit.pages, ['/alpha'])
+  assert.equal(beyondSeedLimit.visited, 1)
+  assert.equal(beyondSeedLimit.limited, true)
+  assert.ok(!s.requests.includes('/beta'))
+
+  s.requests.length = 0
+  const byDepth = await s.discover({ crawl: { maxDepth: 0 } }, { startPages: ['/alpha', '/beta'] })
+  assert.deepEqual(new Set(byDepth.pages), new Set(['/alpha', '/beta']))
+  assert.equal(byDepth.limited, true)
+  assert.ok(byDepth.limitReasons.some(reason => /链接深度/.test(reason)))
+  assert.ok(!s.requests.includes('/alpha-linked') && !s.requests.includes('/beta-linked'))
+})
+
 test('discovery enforces page and link-depth limits', async t => {
   const s = await fixture(t)
   s.routes.set('/', html('<a href="/a">A</a>'))

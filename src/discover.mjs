@@ -84,7 +84,7 @@ async function readSitemap(page, url, timeoutMs) {
  *   log: {info:(message:string)=>void, warn:(message:string)=>void}}} opts
  * @returns {Promise<{origin:string,pages:string[],visited:number,limited:boolean,limitReasons:string[],errors:number,skipped:{url:string,reason:string}[]}>}
  */
-export async function discoverPages({ config, origin, chromePath, signal, log }) {
+export async function discoverPages({ config, origin, chromePath, signal, log, startPages }) {
   const { maxPages, maxDepth, timeoutMs } = config.crawl
   let browser
   let closing
@@ -127,16 +127,13 @@ export async function discoverPages({ config, origin, chromePath, signal, log })
       signal?.throwIfAborted()
       return true
     }
-    const entryUrl = `${origin.replace(/\/+$/, '')}${config.pages[0]}`
-    if (!await navigate(entryUrl)) throw new Error(`自动发现入口不是 HTML 页面：${entryUrl}`)
-    visited++
-    // 入口允许正常的域名/HTTPS 重定向；之后固定在最终 origin。
-    const finalEntry = new URL(page.url())
-    const siteOrigin = finalEntry.origin
-    if (!['http:', 'https:'].includes(finalEntry.protocol)) throw new Error('自动发现入口必须是 HTTP/HTTPS 页面')
+    const seeds = (startPages?.length ? startPages : [config.pages[0]])
+    let siteOrigin = null
+    let firstEntryUrl = null
     const entries = []
     const keys = new Set()
     const slugs = new Map()
+    const discoveredSeedLinks = []
     const add = (value, base, depth, entry = false) => {
       const candidate = pageCandidate(value, base, siteOrigin, { entry })
       if (!candidate || keys.has(candidate.key)) return
@@ -151,10 +148,31 @@ export async function discoverPages({ config, origin, chromePath, signal, log })
       entries.push({ ...candidate, depth, skip: false })
       log.info(`发现页面 ${entries.length}：${candidate.page}`)
     }
-    add(finalEntry.href === new URL(entryUrl).href ? entryUrl : finalEntry.href, finalEntry.href, 0, true)
-    if (!entries.length) throw new Error(`自动发现没有可扫描的入口页面：${entryUrl}`)
-    const firstLinks = await readLinks(page)
-    if (firstLinks.limited) limit('单页链接超过 2000 条')
+    for (let seedIndex = 0; seedIndex < seeds.length; seedIndex++) {
+      if (entries.length >= maxPages) {
+        limit(`页面数超过 ${maxPages}`)
+        break
+      }
+      const seed = seeds[seedIndex]
+      const seedUrl = `${(siteOrigin ?? origin).replace(/\/+$/, '')}${seed}`
+      firstEntryUrl ??= seedUrl
+      if (!await navigate(seedUrl)) throw new Error(`自动发现入口不是 HTML 页面：${seedUrl}`)
+      visited++
+      const finalEntry = new URL(page.url())
+      if (!['http:', 'https:'].includes(finalEntry.protocol)) throw new Error('自动发现入口必须是 HTTP/HTTPS 页面')
+      if (!siteOrigin) {
+        siteOrigin = finalEntry.origin
+      }
+      if (finalEntry.origin !== siteOrigin) {
+        fail(seedUrl, `入口重定向到不同 origin：${finalEntry.origin}`)
+        continue
+      }
+      add(finalEntry.href === new URL(seedUrl).href ? seedUrl : finalEntry.href, finalEntry.href, 0, true)
+      const links = await readLinks(page)
+      if (links.limited) limit('单页链接超过 2000 条')
+      discoveredSeedLinks.push(...links.links.map(link => ({ link, base: finalEntry.href })))
+    }
+    if (!entries.length) throw new Error(`自动发现没有可扫描的入口页面：${firstEntryUrl}`)
 
     let activeSitemap = null
     page.on('request', request => {
@@ -195,7 +213,7 @@ export async function discoverPages({ config, origin, chromePath, signal, log })
         activeSitemap = null
       }
     }
-    for (const link of firstLinks.links) add(link, finalEntry.href, 1)
+    for (const { link, base } of discoveredSeedLinks) add(link, base, 1)
     for (let i = 1; i < entries.length; i++) {
       const current = entries[i]
       try {
