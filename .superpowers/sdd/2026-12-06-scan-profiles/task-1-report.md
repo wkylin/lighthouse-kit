@@ -22,3 +22,12 @@ New round metadata records `scanProfile`; old round and history metadata without
 - `node --test test/config.test.mjs test/round.test.mjs` — PASS, 37 tests, 0 failures.
 
 The previously incomplete full CLI verification is resolved.
+
+After review, reran the original combined command:
+
+```text
+$ node --test test/config.test.mjs test/round.test.mjs test/e2e/cli.mjs
+ℹ tests 55
+ℹ pass 55
+ℹ fail 0
+```

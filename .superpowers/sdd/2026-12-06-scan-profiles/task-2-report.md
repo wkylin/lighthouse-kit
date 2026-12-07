@@ -33,3 +33,46 @@ The Task 2 change set contains only:
 ## Concerns
 
 None.
+
+## Fix Round 1
+
+### Reviewer findings
+
+1. **No-preset behavior changes with multiple configured pages.** `pagesForPreset` sends every configured page as a discovery seed when crawling is enabled (`src/scan-profile.mjs:13–14`), and the CLI passes those seeds to discovery (`src/cli.mjs:163–164`). Previously, legacy discovery started only from `config.pages[0]` (shown in the diff’s prior implementation). This violates the constraint to preserve behavior without a preset. The compatibility test covers only one configured page (`test/scan-profile.test.mjs:24–29).
+2. **Secondary seeds can navigate off-origin before the guard is installed.** Discovery checks a seed’s final origin only after `navigate` completes (`src/discover.mjs:152–170`); request interception is installed afterward (`src/discover.mjs:184–190`). A cross-origin redirect is therefore visited before being rejected, contrary to the same-origin constraint.
+
+### Changes
+
+- Restored no-preset legacy behavior: when crawling is enabled and pages are implicit, selection now uses only the first configured page as its discovery seed. Deep mode still seeds discovery from every requested or configured page.
+- Installed origin-aware request interception before seed navigation. The initial entry is allowed to complete and establish the final scan origin; requests for off-origin main-frame navigations after that are aborted before reaching their destination.
+- Secondary seed navigation failures (including blocked cross-origin redirects) are recorded as discovery errors, and later seeds continue where safe. Existing page/depth limits and the seed navigation cap remain in place.
+- Added a multi-configured-page default-selector compatibility assertion and an end-to-end redirect fixture that verifies the outside origin receives no request and discovery continues to the next seed.
+
+### Verification
+
+Regression check before the selector fix:
+
+```text
+node --test test/scan-profile.test.mjs
+✖ default preset preserves current discovery behavior
+Expected: pages/seeds ['/a']; actual: pages/seeds ['/a', '/b']
+```
+
+Required verification command:
+
+```text
+node --test test/scan-profile.test.mjs test/discover.test.mjs test/e2e/discover.mjs
+```
+
+Output:
+
+```text
+ℹ tests 20
+ℹ suites 0
+ℹ pass 20
+ℹ fail 0
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+ℹ duration_ms 121811.792292
+```
