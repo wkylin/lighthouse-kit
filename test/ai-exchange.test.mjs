@@ -94,9 +94,13 @@ test('CLI exports and imports with --config, custom outDir, and a reply relative
   assert.ok(imported.includes(path.join(f.dir, 'index.html')))
   const after = await readAnalysis(f.dir)
   assert.ok(after.findings.some((item) => item.ai?.model === 'codex-session'))
-  for (const file of ['docs/dev.md', 'docs/dev.html', 'docs/lead.md', 'docs/lead.html', 'index.html']) {
+  for (const file of ['docs/dev.md', 'docs/dev.html', 'docs/lead.md', 'docs/lead.html', 'index.html', 'diagnostics.html']) {
     assert.ok((await fs.readFile(path.join(f.dir, file), 'utf8')).length)
   }
+  assert.ok((await fs.readFile(path.join(f.dir, 'index.html'), 'utf8')).includes('href="diagnostics.html"'))
+  const diagnosticHtml = await fs.readFile(path.join(f.dir, 'diagnostics.html'), 'utf8')
+  const diagnosticPayload = JSON.parse(diagnosticHtml.match(/<script type="application\/json" id="diagnostic-data">([\s\S]*?)<\/script>/)[1])
+  assert.equal(diagnosticPayload.projectRootRelativeToRound, path.relative(f.dir, f.root).split(path.sep).join('/'))
   const doc = await fs.readFile(path.join(f.dir, 'docs/dev.md'), 'utf8')
   assert.ok(doc.includes('codex-session') && doc.includes('验证步骤'))
   await assert.rejects(fs.access(path.join(f.root, 'reports/history')))
@@ -137,7 +141,8 @@ for (const failure of ['render', 'install']) test(`a ${failure} I/O failure leav
   await fs.mkdir(path.join(f.dir, 'docs'), { recursive: true })
   await fs.writeFile(path.join(f.dir, 'docs/dev.md'), 'original developer doc')
   await fs.writeFile(path.join(f.dir, 'index.html'), 'original index')
-  const targets = ['analysis.json', 'docs/dev.md', 'index.html']
+  await fs.writeFile(path.join(f.dir, 'diagnostics.html'), 'original diagnostics')
+  const targets = ['analysis.json', 'docs/dev.md', 'index.html', 'diagnostics.html']
   const before = await Promise.all(targets.map((file) => fs.readFile(path.join(f.dir, file), 'utf8')))
   let failed = false
   const writeFile = fs.writeFile.bind(fs)
@@ -147,7 +152,7 @@ for (const failure of ['render', 'install']) test(`a ${failure} I/O failure leav
     return writeFile(file, ...args)
   })
   else t.mock.method(fs, 'rename', async (from, to) => {
-    if (!failed && to === path.join(f.dir, 'index.html')) { failed = true; throw Object.assign(new Error('install failed'), { code: 'EIO' }) }
+    if (!failed && to === path.join(f.dir, 'diagnostics.html')) { failed = true; throw Object.assign(new Error('install failed'), { code: 'EIO' }) }
     return rename(from, to)
   })
   await assert.rejects(runCli(['ai-import', replyFile, '--config', f.root], { log: { info() {}, warn() {} } }))

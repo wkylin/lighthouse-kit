@@ -78,7 +78,7 @@ export function classifyPlaybook(findings) {
 
   for (const finding of Array.isArray(findings) ? findings : []) {
     if (finding?.group !== 'performance') {
-      result.unclassified.push({ finding, reason: 'only performance findings are classified' })
+      result.unclassified.push({ finding, impact: null, effort: null, reason: 'only performance findings are classified' })
       continue
     }
 
@@ -87,6 +87,8 @@ export function classifyPlaybook(findings) {
     if (!impact.impact || !effort.effort) {
       result.unclassified.push({
         finding,
+        impact: impact.impact,
+        effort: effort.effort,
         reason: [impact.impact ? null : impact.reason, effort.effort ? null : effort.reason].filter(Boolean).join('; '),
       })
       continue

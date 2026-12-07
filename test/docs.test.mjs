@@ -35,6 +35,15 @@ test('dev doc sections', () => {
   assert.ok(!md.includes('AI 建议'))
 })
 
+test('developer and lead reports identify desktop scans from round metadata', () => {
+  const desktop = structuredClone(analysis)
+  desktop.round.formFactor = 'desktop'
+  const dev = renderDevDoc(desktop)
+  const lead = renderLeadDoc(desktop, { baseline: null, trend: [] })
+  assert.ok(dev.includes('桌面模式') && !dev.includes('手机模式'))
+  assert.ok(lead.includes('桌面模式') && !lead.includes('手机模式'))
+})
+
 test('developer findings show mapped locations and module shares', () => {
   const a = structuredClone(analysis)
   const evidence = a.findings.flatMap((finding) => finding.evidence).find((row) => row.url?.includes('MBoard'))

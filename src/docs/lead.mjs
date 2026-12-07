@@ -3,7 +3,7 @@ import { CATEGORY_LABELS, CATEGORY_ORDER } from '../analyze/rules.mjs'
 import { memorySection } from './memory.mjs'
 import { profilingSection } from './profiling.mjs'
 import { scenariosSection } from './scenarios.mjs'
-import { TIMEOUT_MARK, VISIT_LABELS, cell, fmtAgentic, fmtCls, fmtMs, fmtS, fmtScore, fmtTime, loadTimedOut, median, redirectMark, signed } from './format.mjs'
+import { TIMEOUT_MARK, VISIT_LABELS, cell, fmtAgentic, fmtCls, fmtMs, fmtS, fmtScore, fmtTime, formFactorLabel, loadTimedOut, median, redirectMark, signed } from './format.mjs'
 
 const okPages = (a) => a.pages.filter((p) => p.ok && p.median)
 const roundLabel = (e) => e.name ?? e.roundId
@@ -68,7 +68,7 @@ function compareSection(a, ctx, lines) {
   }
   const base = ctx.baseline
   if (!base) {
-    lines.push('无可比的上一轮（需要目标地址、Lighthouse 大版本、访问方式和页面清单都相同的完整轮次）。', '')
+    lines.push('无可比的上一轮（需要目标地址、Lighthouse 大版本、访问方式、设备模式和扫描配置相同的完整轮次）。', '')
     return
   }
   lines.push(`对比对象：上一轮 ${roundLabel(base)}（${fmtTime(base.finishedAt)}${base.git ? `，提交 ${base.git.commit.slice(0, 7)}` : ''}）。`, '')
@@ -144,7 +144,7 @@ export function renderLeadDoc(analysis, ctx) {
   const lines = ['# 性能概况（负责人版）', '', '## 本轮概况', '']
   lines.push(`- 目标地址：${r.origin}`)
   lines.push(`- 轮次：${r.name ?? r.id}${r.partial ? '（部分页面）' : ''}，${fmtTime(r.startedAt)} – ${fmtTime(r.finishedAt)}`)
-  lines.push(`- 方式：Lighthouse ${r.lighthouseVersion}，手机模式，${VISIT_LABELS[r.visit] ?? r.visit}，每页 ${r.runs} 次`)
+  lines.push(`- 方式：Lighthouse ${r.lighthouseVersion}，${formFactorLabel(r.formFactor)}，${VISIT_LABELS[r.visit] ?? r.visit}，每页 ${r.runs} 次`)
   lines.push(`- 页面：${analysis.pages.length} 个，成功 ${ok}，失败 ${analysis.pages.length - ok}`, '')
   scoresSection(analysis, lines)
   scenariosSection(analysis, lines)

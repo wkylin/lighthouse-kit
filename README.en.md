@@ -30,7 +30,7 @@ npx lighthouse-kit scan --url https://example.com --max-pages 100 --max-depth 5
 npx lighthouse-kit scan '/about?lang=en#intro' --url https://example.com --runs 3
 ```
 
-Without an explicit page list, the CLI discovers pages from the complete entry URL, sitemaps, and rendered internal links, up to 50 pages and link depth 3 by default. Each page gets one mobile scan and rule analysis. Reports go into `.lhkit/` in the current directory; the CLI prints the HTML overview and document paths and creates no configuration file. Use `--runs 3` to take the median of repeated scans per page. `run --url` also works and opens the overview afterward.
+Without an explicit page list, the CLI discovers pages from the complete entry URL, sitemaps, and rendered internal links, up to 50 pages and link depth 3 by default. Each page gets one Lighthouse scan and rule analysis (mobile by default; use `--form-factor desktop` for desktop mode). Reports go into `.lhkit/` in the current directory; the CLI prints the interactive diagnostics, HTML overview, and document paths and creates no configuration file. Use `--runs 3` to take the median of repeated scans per page. `run --url` also works and opens interactive diagnostics afterward.
 
 For project builds, multiple configured pages, login hooks, source maps, or AI settings, install and configure in the application project using its existing package manager:
 
@@ -224,11 +224,12 @@ Replace `npx lhkit` with `pnpm exec lhkit` or `yarn lhkit` as appropriate.
 | Command | Purpose |
 | --- | --- |
 | `npx lhkit init` | Generate a configuration template |
-| `npx lhkit run [pages…]` | Build, serve, scan, analyze, generate reports, and open the overview |
+| `npx lhkit run [pages…]` | Build, serve, scan, analyze, generate reports, and open interactive diagnostics |
 | `npx lhkit build` | Build only |
 | `npx lhkit scan [pages…]` | Skip building; serve, scan, analyze, and generate reports |
 | `npx lhkit analyze [round]` | Reanalyze a round and regenerate reports; may call an enabled model API |
-| `npx lhkit preview [round]` | Open the overview |
+| `npx lhkit preview [round]` | Open interactive diagnostics; older rounds fall back to the overview |
+| `npx lhkit tui [round]` | Browse pages and Playbook in an interactive terminal; use arrows or `j`/`k` to move, `Tab` to switch sections, `Enter`/`o` to open a report, and `q` to quit |
 | `npx lhkit compare <A> <B>` | Generate a comparison of two rounds |
 | `npx lhkit ai-export [round]` | Export session analysis tasks without calling an API |
 | `npx lhkit ai-import <reply-file> [round]` | Validate and import session advice without rescanning or calling an API |
@@ -240,11 +241,15 @@ Replace `npx lhkit` with `pnpm exec lhkit` or `yarn lhkit` as appropriate.
 | `--name NAME` | `run`, `scan` | Name a round to preserve it from automatic cleanup; choose an unused name |
 | `--url URL` | `run`, `scan` | Override the target; use defaults without a configuration; skip building and server startup |
 | `--max-pages N` / `--max-depth N` | `run`, `scan` | Discovery page limit / link depth, default `50` / `3` |
+| `--preset quick|deep` | `run`, `scan` | Choose page coverage; omitting it preserves existing behavior |
+| `--form-factor mobile|desktop` | `run`, `scan` | Override this run's device mode; defaults to config, then mobile |
 | `--ai-dry-run` | `run`, `scan`, `analyze` | Preview enabled API analysis tasks without requests or AI cache writes |
 | `--force` | `init` | Overwrite existing configuration |
 | `--help` / `--version` | Top-level invocation | `npx lhkit --help` / `npx lhkit --version` |
 
-Page arguments must start with `/`. They replace the configured page selection and mark the round as partial. Round names must start with a letter or digit and contain only letters, digits, `.`, `_`, or `-`. Unsupported flags cause a configuration error.
+`tui` requires an interactive terminal. In scripts or CI, use `preview` to open the browser report.
+
+Page arguments must start with `/`. They replace the configured page selection and mark the round as partial. `quick` scans the CLI pages, configured pages, or only the entry page when pages are implicit; `deep` discovers from CLI or configured seeds within `crawl.maxPages` and `crawl.maxDepth`. Omitting a preset preserves existing page selection. Each run scans one device mode; device and scan profile are recorded in round metadata, and comparisons warn when either differs. Round names must start with a letter or digit and contain only letters, digits, `.`, `_`, or `-`. Unsupported flags cause a configuration error.
 
 ### Common configuration options
 
@@ -256,7 +261,7 @@ Page arguments must start with `/`. They replace the configured page selection a
 | `serve.port` / `serve.proxy` | `4173` / `{}` | Static server port and API prefix proxy, including WebSocket support |
 | `serve.readyPath` / `serve.timeoutMs` | `'/'` / `60000` | Server readiness path and timeout in milliseconds |
 | `runs` / `visit` | `1` / `'first'` | Repeat scans and select the median; `'repeat'` warms the page first |
-| `formFactor` | `'mobile'` | Only the mobile configuration is currently supported |
+| `formFactor` | `'mobile'` | Lighthouse device mode: `'mobile'` or `'desktop'`; `--form-factor` overrides one run |
 | `categories` | All five categories | `performance`, `accessibility`, `best-practices`, `seo`, `agentic-browsing` |
 | `beforePage` | None | `async ({ page, url, warmup }) => {}` to prepare login or page state |
 | `scenarios` | `true` | Default keyboard focus probe and A/B/C heaps; an array replaces it with business scenarios, `false` or `[]` disables it |

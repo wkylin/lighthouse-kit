@@ -5,7 +5,7 @@ import { PAGE_CSS, markdownToHtmlFragment } from '../docs/html.mjs'
 import { memorySection } from '../docs/memory.mjs'
 import { profilingSection } from '../docs/profiling.mjs'
 import { scenariosSection } from '../docs/scenarios.mjs'
-import { VISIT_LABELS, fmtAgentic, fmtTime, median, redirectedTo, reportPath } from '../docs/format.mjs'
+import { VISIT_LABELS, fmtAgentic, fmtTime, formFactorLabel, median, redirectedTo, reportPath } from '../docs/format.mjs'
 
 const esc = (s) => String(s ?? '').replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c])
 const grade = (v, good, poor) => (v == null ? '' : v <= good ? 'good' : v <= poor ? 'mid' : 'bad')
@@ -42,6 +42,7 @@ export function writeIndex(roundDir, analysis, audiences = ['dev', 'lead']) {
   const medScores = { perf: med((x) => x.scores.perf), a11y: med((x) => x.scores.a11y), bp: med((x) => x.scores.bp), seo: med((x) => x.scores.seo), agentic: null }
   const medMetrics = { fcp: med((x) => x.metrics.fcp), lcp: med((x) => x.metrics.lcp), tbt: med((x) => x.metrics.tbt), cls: med((x) => x.metrics.cls), si: med((x) => x.metrics.si) }
   const docLinks = [
+    fs.existsSync(path.join(roundDir, 'diagnostics.html')) ? '<a href="diagnostics.html">交互式诊断</a>' : '',
     audiences.includes('dev') ? '<a href="docs/dev.html">开发版文档：问题清单</a>' : '',
     audiences.includes('lead') ? '<a href="docs/lead.html">负责人版文档：性能概况</a>' : '',
   ].filter(Boolean)
@@ -74,7 +75,7 @@ export function writeIndex(roundDir, analysis, audiences = ['dev', 'lead']) {
   .profiling td { white-space: normal; }
 </style></head><body><main>
 <h1>${esc(title)}</h1>
-<p class="meta">${esc(r.origin)} · ${analysis.pages.length} 个页面（成功 ${ok.length}） · Lighthouse ${esc(r.lighthouseVersion)} · 手机模式 · ${esc(VISIT_LABELS[r.visit] ?? r.visit)} · 每页 ${r.runs} 次 · ${esc(fmtTime(r.startedAt))} – ${esc(fmtTime(r.finishedAt))}</p>
+<p class="meta">${esc(r.origin)} · ${analysis.pages.length} 个页面（成功 ${ok.length}） · Lighthouse ${esc(r.lighthouseVersion)} · ${esc(formFactorLabel(r.formFactor))} · ${esc(VISIT_LABELS[r.visit] ?? r.visit)} · 每页 ${r.runs} 次 · ${esc(fmtTime(r.startedAt))} – ${esc(fmtTime(r.finishedAt))}</p>
 ${docLinks.length ? `<p class="docs">${docLinks.join('')}</p>` : ''}
 <div class="wrap"><table>
 <thead><tr><th class="page">页面（点开看完整报告）</th><th>性能</th><th>无障碍</th><th>最佳实践</th><th>SEO</th><th>Agentic</th><th>FCP</th><th>LCP</th><th>TBT</th><th>CLS</th><th>SI</th></tr></thead>

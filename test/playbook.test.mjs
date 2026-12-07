@@ -88,6 +88,8 @@ test('unknown effort is unclassified', () => {
 
   assert.deepEqual(result.unclassified.map(({ finding: row }) => row.id), ['no-source'])
   assert.match(result.unclassified[0].reason, /effort evidence is unknown/)
+  assert.equal(result.unclassified[0].impact, 'high')
+  assert.equal(result.unclassified[0].effort, null)
 })
 
 test('non-performance findings stay outside performance quadrants', () => {
@@ -100,6 +102,7 @@ test('non-performance findings stay outside performance quadrants', () => {
   assert.deepEqual(result.opportunistic, [])
   assert.deepEqual(result.defer, [])
   assert.equal(result.unclassified[0].finding.id, 'accessibility')
+  assert.equal(result.unclassified[0].impact, null)
 })
 
 test('impact thresholds use impactTotal, estimated byte savings, and non-zero savings', () => {

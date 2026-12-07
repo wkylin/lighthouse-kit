@@ -40,7 +40,7 @@ export async function stageImportOutputs(roundDir, config, render) {
     const output = await render(stage)
     const backup = path.join(stage, '.backup')
     await fs.mkdir(backup)
-    for (const name of ['docs', 'index.html', 'analysis.json']) {
+    for (const name of ['docs', 'index.html', 'analysis.json', 'diagnostics.html']) {
       const state = { name, backed: false, installed: false }
       states.push(state)
       try {
@@ -50,7 +50,12 @@ export async function stageImportOutputs(roundDir, config, render) {
       await fs.rename(path.join(stage, name), path.join(roundDir, name))
       state.installed = true
     }
-    return { ...output, docs: output.docs.map((file) => path.join(roundDir, path.relative(stage, file))), index: path.join(roundDir, 'index.html') }
+    return {
+      ...output,
+      docs: output.docs.map((file) => path.join(roundDir, path.relative(stage, file))),
+      index: path.join(roundDir, 'index.html'),
+      diagnostics: path.join(roundDir, 'diagnostics.html'),
+    }
   } catch (error) {
     try {
       for (const state of states.reverse()) {

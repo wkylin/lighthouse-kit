@@ -35,6 +35,10 @@ test('default preset preserves current discovery behavior', () => {
     pagesForPreset({ preset: 'default', requestedPages: [], config: { pages: ['/a', '/b'], crawl: { enabled: false } } }),
     { pages: ['/a', '/b'], discover: false, seeds: [] },
   )
+  assert.deepEqual(
+    pagesForPreset({ preset: 'default', requestedPages: [], config: { pages: ['/a', '/b'], crawl: { enabled: true } } }),
+    { pages: ['/a'], discover: true, seeds: ['/a'] },
+  )
 })
 
 test('deep preset uses requested or configured seeds', () => {

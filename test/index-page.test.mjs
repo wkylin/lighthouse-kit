@@ -5,6 +5,7 @@ import test from 'node:test'
 import { analyzeRound } from '../src/analyze/index.mjs'
 import { writeIndex } from '../src/report/index-page.mjs'
 import { writeLighthouseHtml } from '../src/report/lighthouse-html.mjs'
+import { writeDiagnostics } from '../src/report/diagnostics.mjs'
 import { config, makeRound } from './helpers.mjs'
 
 test('index page links each page report and both docs, marks failed pages, shows Agentic as pass/total', async () => {
@@ -27,6 +28,23 @@ test('index page only links the docs that were generated', async () => {
   const html = await fs.readFile(writeIndex(dir, await analyzeRound(dir, config), ['lead']), 'utf8')
   assert.ok(!html.includes('docs/dev.html'))
   assert.ok(html.includes('docs/lead.html'))
+})
+
+test('overview links the standalone diagnostics report when it exists', async () => {
+  const dir = await makeRound()
+  const analysis = await analyzeRound(dir, config)
+  writeDiagnostics(dir, analysis, config)
+  const html = await fs.readFile(writeIndex(dir, analysis), 'utf8')
+  assert.ok(html.includes('href="diagnostics.html">交互式诊断'))
+  assert.ok(html.includes('href="docs/dev.html"') && html.includes('href="docs/lead.html"'))
+})
+
+test('overview identifies desktop scans from round metadata', async () => {
+  const dir = await makeRound()
+  const desktop = await analyzeRound(dir, config)
+  desktop.round.formFactor = 'desktop'
+  const html = await fs.readFile(writeIndex(dir, desktop), 'utf8')
+  assert.ok(html.includes('桌面模式') && !html.includes('手机模式'))
 })
 
 test('writeLighthouseHtml writes the Lighthouse report next to its json', async () => {

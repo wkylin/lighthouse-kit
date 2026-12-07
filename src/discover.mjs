@@ -116,6 +116,17 @@ export async function discoverPages({ config, origin, chromePath, signal, log, s
     })
     signal?.throwIfAborted()
     const page = await browser.newPage()
+    let siteOrigin = null
+    let activeSitemap = null
+    page.on('request', request => {
+      let outside = false
+      try { outside = siteOrigin !== null && new URL(request.url()).origin !== siteOrigin } catch {}
+      const mainFrameNavigation = request.isNavigationRequest() && request.frame() === page.mainFrame()
+      const sitemapRequest = activeSitemap && (request.url() === activeSitemap || request.redirectChain().some(previous => previous.url() === activeSitemap))
+      const block = outside && (mainFrameNavigation || sitemapRequest)
+      void (block ? request.abort('blockedbyclient') : request.continue()).catch(() => {})
+    })
+    await page.setRequestInterception(true)
     const navigate = async url => {
       signal?.throwIfAborted()
       if (config.beforePage) await config.beforePage({ page, url, warmup: false })
@@ -128,7 +139,6 @@ export async function discoverPages({ config, origin, chromePath, signal, log, s
       return true
     }
     const seeds = (startPages?.length ? startPages : [config.pages[0]])
-    let siteOrigin = null
     let firstEntryUrl = null
     const entries = []
     const keys = new Set()
@@ -156,7 +166,14 @@ export async function discoverPages({ config, origin, chromePath, signal, log, s
       const seed = seeds[seedIndex]
       const seedUrl = `${(siteOrigin ?? origin).replace(/\/+$/, '')}${seed}`
       firstEntryUrl ??= seedUrl
-      if (!await navigate(seedUrl)) throw new Error(`自动发现入口不是 HTML 页面：${seedUrl}`)
+      try {
+        if (!await navigate(seedUrl)) throw new Error(`自动发现入口不是 HTML 页面：${seedUrl}`)
+      } catch (error) {
+        signal?.throwIfAborted()
+        if (seedIndex === 0) throw error
+        fail(seedUrl, String(error?.message ?? error))
+        continue
+      }
       visited++
       const finalEntry = new URL(page.url())
       if (!['http:', 'https:'].includes(finalEntry.protocol)) throw new Error('自动发现入口必须是 HTTP/HTTPS 页面')
@@ -173,16 +190,6 @@ export async function discoverPages({ config, origin, chromePath, signal, log, s
       discoveredSeedLinks.push(...links.links.map(link => ({ link, base: finalEntry.href })))
     }
     if (!entries.length) throw new Error(`自动发现没有可扫描的入口页面：${firstEntryUrl}`)
-
-    let activeSitemap = null
-    page.on('request', request => {
-      let outside = false
-      try { outside = new URL(request.url()).origin !== siteOrigin } catch {}
-      const sitemapRequest = activeSitemap && (request.url() === activeSitemap || request.redirectChain().some(previous => previous.url() === activeSitemap))
-      const block = outside && ((request.isNavigationRequest() && request.frame() === page.mainFrame()) || sitemapRequest)
-      void (block ? request.abort('blockedbyclient') : request.continue()).catch(() => {})
-    })
-    await page.setRequestInterception(true)
 
     const sitemaps = [`${siteOrigin}/sitemap.xml`, `${siteOrigin}/sitemap_index.xml`]
     const seenMaps = new Set()

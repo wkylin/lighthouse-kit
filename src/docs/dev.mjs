@@ -3,7 +3,7 @@ import { CATEGORY_LABELS } from '../analyze/rules.mjs'
 import { memoryEvidenceLinks, memorySection } from './memory.mjs'
 import { profilingSection } from './profiling.mjs'
 import { scenariosSection } from './scenarios.mjs'
-import { PHASE_LABELS, VISIT_LABELS, cell, fmtAgentic, fmtCls, fmtKb, fmtMs, fmtS, fmtScore, fmtTime, isLoadTimeout, loadTimedOut, redirectMark, redirectedTo, reportPath, shortUrl } from './format.mjs'
+import { PHASE_LABELS, VISIT_LABELS, cell, fmtAgentic, fmtCls, fmtKb, fmtMs, fmtS, fmtScore, fmtTime, formFactorLabel, isLoadTimeout, loadTimedOut, redirectMark, redirectedTo, reportPath, shortUrl } from './format.mjs'
 
 const link = (summary, text) => `[${text}](../${reportPath(summary)})`
 
@@ -14,7 +14,7 @@ function overview(a, lines) {
   lines.push('## 本轮概况', '')
   lines.push(`- 目标地址：${r.origin}`)
   lines.push(`- 轮次：${r.name ?? r.id}${r.partial ? '（部分页面）' : ''}，${fmtTime(r.startedAt)} – ${fmtTime(r.finishedAt)}`)
-  lines.push(`- Lighthouse ${r.lighthouseVersion} · 手机模式 · ${VISIT_LABELS[r.visit] ?? r.visit} · 每页 ${r.runs} 次`)
+  lines.push(`- Lighthouse ${r.lighthouseVersion} · ${formFactorLabel(r.formFactor)} · ${VISIT_LABELS[r.visit] ?? r.visit} · 每页 ${r.runs} 次`)
   if (r.git) lines.push(`- git：${r.git.commit.slice(0, 10)}${r.git.dirty ? '（有未提交的改动）' : ''}`)
   lines.push(`- 页面：${a.pages.length} 个，成功 ${ok.length}，失败 ${failed.length}`)
   for (const p of failed) lines.push(`  - ${p.page}：${p.error ?? '失败'}`)

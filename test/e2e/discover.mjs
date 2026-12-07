@@ -105,6 +105,25 @@ test('deep preset discovers from multiple configured seeds within limits', async
   assert.ok(!s.requests.includes('/alpha-linked') && !s.requests.includes('/beta-linked'))
 })
 
+test('secondary seed cross-origin redirects are blocked before reaching the destination', async t => {
+  const s = await fixture(t)
+  const outside = await fixture(t)
+  s.routes.set('/alpha', html('Alpha'))
+  s.routes.set('/secondary-redirect', (_req, res) => {
+    res.writeHead(302, { location: `${outside.origin}/must-not-request` })
+    res.end()
+  })
+  s.routes.set('/beta', html('Beta'))
+
+  const result = await s.discover({}, { startPages: ['/alpha', '/secondary-redirect', '/beta'] })
+
+  assert.deepEqual(result.pages, ['/alpha', '/beta'])
+  assert.equal(result.errors, 1)
+  assert.ok(result.skipped.some(item => item.url.endsWith('/secondary-redirect')))
+  assert.ok(s.requests.includes('/beta'))
+  assert.deepEqual(outside.requests, [])
+})
+
 test('discovery enforces page and link-depth limits', async t => {
   const s = await fixture(t)
   s.routes.set('/', html('<a href="/a">A</a>'))

@@ -31,7 +31,7 @@ npx lhkit --help
 
 - Node 要求 ≥22.19，建议使用符合该要求的 Node LTS。
 - 本机需要安装 Chrome 或 Chromium。
-- lhkit 当前支持 macOS、Linux，扫描模式为手机模式。
+- lhkit 当前支持 macOS、Linux；Lighthouse 默认使用移动模式，也可选择桌面模式。
 - 构建依赖由业务项目管理；运行前先完成该项目自己的依赖安装。
 
 pnpm 和 Yarn 的安装方式：
@@ -104,7 +104,7 @@ export default {
 npx lhkit run --name first-review
 ```
 
-执行顺序为构建、启动目标服务、逐页扫描、分析、生成报告，最后打开浏览器总览。
+执行顺序为构建、启动目标服务、逐页扫描、分析、生成报告，最后打开交互式诊断页。
 
 终端会输出实际轮次目录和文档路径。使用上面的默认配置时，结果位于：
 
@@ -171,7 +171,7 @@ npx lighthouse-kit scan --url https://staging.example.com --name staging-review
 npx lighthouse-kit scan --url 'https://staging.example.com/products?lang=zh#details' --runs 3
 ```
 
-没有配置时，从完整入口网址自动发现同源页面，再对每页做一次手机模式扫描和规则分析，并将 HTML 总览与文档写入当前目录的 `.lhkit/`。默认最多 50 页、链接深度 3 层，不会生成配置文件。入口的路径、查询参数和 hash 会保留。结果路径会显示在终端，打开输出的 `index.html` 即可查看报告；`run --url` 会自动打开总览。
+没有配置时，从完整入口网址自动发现同源页面，再对每页做一次 Lighthouse 扫描和规则分析（默认移动模式），并将交互式诊断页、HTML 总览与文档写入当前目录的 `.lhkit/`。默认最多 50 页、链接深度 3 层，不会生成配置文件。入口的路径、查询参数和 hash 会保留。`run --url` 会自动打开交互式诊断页；总览仍可从诊断页或 `index.html` 打开。
 
 需要固定页面、登录准备或其他项目设置时，也可以保留网址配置：
 
@@ -241,6 +241,23 @@ export default {
 发现器读取 sitemap 及索引，再用浏览器遍历渲染后的站内链接；支持普通路径、查询参数和 `#/…`、`#!/…` 路由。入口重定向后以最终 origin 为范围，后续发现过滤站外地址、资源、下载与退出登录链接。`beforePage` 在发现阶段同样执行，可用于准备登录态。
 
 达到页数或深度上限、遇到不可读取页面或报告目录冲突时，终端会给出说明，轮次标记为部分扫描，并保留旧的完整结果。`round.json` 中的 `discovery` 记录限制、已访问页数与跳过原因。未暴露为链接、未进入 sitemap，或必须点击按钮/提交表单才能进入的路由需要手动指定，自动发现无法保证穷尽这些页面。
+
+### 4.7 选择扫描范围与设备
+
+`--preset quick` 和 `--preset deep` 只改变页面覆盖范围，不改变已配置的 Lighthouse 类别或测量次数：
+
+```bash
+npx lhkit scan --preset quick
+npx lhkit scan --preset deep --max-pages 100 --max-depth 5
+npx lhkit scan /checkout --preset deep --form-factor desktop
+```
+
+- `quick` 扫描命令行明确给出的页面；否则扫描配置中的页面；如果 `pages` 未配置，则只扫入口页，不启动自动发现。
+- `deep` 从命令行页面或配置页面开始发现同源页面，遵守 `crawl.maxPages` 和 `crawl.maxDepth`。页面参数会成为深度扫描的发现入口。
+- 不传 `--preset` 时保持原有页面选择行为。扫描配置只记录在本轮元数据中，不会改写配置文件。
+- `--form-factor mobile|desktop` 选择本轮 Lighthouse 设备模式，优先于配置中的 `formFactor`。默认值是 `mobile`；一次扫描只测量一种设备。
+
+轮次和历史记录会保存设备模式及扫描配置。显式对比不同设备或扫描范围时，报告会显示可比性提示并保留原始页面数值；自动历史基线只使用相同设备和扫描配置的轮次。
 
 ## 5 使用模型 API 分析
 
@@ -718,16 +735,17 @@ LHKIT_NO_OPEN=1 npx lhkit run --name background-review
 | 命令 | 用途 |
 |---|---|
 | `npx lhkit init` | 生成配置模板 |
-| `npx lhkit run [页面…]` | 构建、起服务、扫描、分析、生成报告并打开总览 |
+| `npx lhkit run [页面…]` | 构建、起服务、扫描、分析、生成报告并打开交互式诊断页 |
 | `npx lhkit build` | 按配置执行构建 |
 | `npx lhkit scan [页面…]` | 起服务并扫描，自动分析和生成报告，不自动打开总览 |
 | `npx lhkit analyze [轮次]` | 使用已有扫描数据重新分析、生成报告 |
-| `npx lhkit preview [轮次]` | 打开总览 |
+| `npx lhkit preview [轮次]` | 打开交互式诊断页；旧轮次回退到总览 |
+| `npx lhkit tui [轮次]` | 在终端浏览页面和 Playbook；方向键或 `j`/`k` 移动，`Tab` 切换区域，`Enter`/`o` 打开报告，`q` 退出 |
 | `npx lhkit compare <A> <B>` | 生成两轮对比 |
 | `npx lhkit ai-export [轮次]` | 导出模型中立的会话任务，不调用 API |
 | `npx lhkit ai-import <回答文件> [轮次]` | 校验并合入会话建议，更新报告 |
 
-`analyze`、`preview`、`ai-export`、`ai-import` 省略轮次时选择最近一轮已结束的结果，可能包含部分页面失败；多轮并行工作时显式指定轮次。所有命令都支持 `--config <目录>`。
+`analyze`、`preview`、`tui`、`ai-export`、`ai-import` 省略轮次时选择最近一轮已结束的结果，可能包含部分页面失败；多轮并行工作时显式指定轮次。所有命令都支持 `--config <目录>`。`tui` 需要交互式终端；非交互脚本和 CI 环境请使用 `preview`。
 
 | 参数 | 支持的命令 |
 |---|---|

@@ -12,6 +12,8 @@ export const PHASE_LABELS = {
 }
 
 export const VISIT_LABELS = { first: '首次访问', repeat: '回访' }
+export const FORM_FACTOR_LABELS = { mobile: '手机模式', desktop: '桌面模式' }
+export const formFactorLabel = (value) => FORM_FACTOR_LABELS[value] ?? FORM_FACTOR_LABELS.mobile
 
 /** Lighthouse 的加载超时提示（maxWaitForLoad 内没有加载完，照常出分但结果可能不完整）。 */
 const LOAD_TIMEOUT_RE = /too slowly to finish within the time limit/i

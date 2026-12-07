@@ -48,7 +48,7 @@
 /** @typedef {{cause:string, fix:string, model:string, confidence?:'high'|'medium'|'low', evidence?:{file:string,quote:string}[], verification?:string[], carried?:boolean}} AiAdvice */
 /** @typedef {Finding & { pages:string[], impactTotal:number, perPage:{page:string, impact:number, evidence:Evidence[]}[], ai:AiAdvice|null }} MergedFinding */
 /** @typedef {{finding:MergedFinding, impact:'high'|'low', effort:'high'|'low', reasons:string[]}} PlaybookItem */
-/** @typedef {{doFirst:PlaybookItem[], plan:PlaybookItem[], opportunistic:PlaybookItem[], defer:PlaybookItem[], unclassified:{finding:MergedFinding,reason:string}[]}} PlaybookClassification */
+/** @typedef {{doFirst:PlaybookItem[], plan:PlaybookItem[], opportunistic:PlaybookItem[], defer:PlaybookItem[], unclassified:{finding:MergedFinding,impact:'high'|'low'|null,effort:'high'|'low'|null,reason:string}[]}} PlaybookClassification */
 /** @typedef {{ lcpElement:{selector:string, snippet:string}|null, lcpPhases:{phase:string, ms:number}[], topScripts:{url:string, ms:number, source:{file:string,share:number}|null}[] }} PageFacts */
 /** aiSent：真正发送给 AI 的内容；aiPlanned：--ai-dry-run 时本会发送的内容（不进文档）。 */
 /** @typedef {{ round:RoundMeta, pages:PageSummary[], findings:MergedFinding[], facts:Record<string,PageFacts>, aiSent:{finding:string, file:string, chars:number}[], aiPlanned?:{finding:string, file:string, chars:number}[] }} Analysis */

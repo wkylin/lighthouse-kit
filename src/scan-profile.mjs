@@ -11,7 +11,8 @@ export function pagesForPreset({ preset, requestedPages, config }) {
     return { pages: [...requestedPages], discover: false, seeds: [] }
   }
   if (config.crawl.enabled) {
-    return { pages: [...config.pages], discover: true, seeds: [...config.pages] }
+    const entry = config.pages[0]
+    return { pages: [entry], discover: true, seeds: [entry] }
   }
   return { pages: [...config.pages], discover: false, seeds: [] }
 }

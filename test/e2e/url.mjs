@@ -92,7 +92,7 @@ test('run --url honors --config, explicit pages and --runs without creating a co
 test('configured run --url retains hooks and custom output while CLI pages and runs win', async t => {
   const { root, origin, requests } = await fixture(t)
   const failCommand = 'node -e "process.exit(73)"'
-  const raw = { build: { command: failCommand }, serve: { command: failCommand, url: 'http://localhost:1' }, pages: ['/configured'], runs: 3, outDir: 'reports' }
+  const raw = { build: { command: failCommand }, serve: { command: failCommand, url: 'http://localhost:1' }, pages: ['/configured'], runs: 3, outDir: 'reports', scenarios: false }
   const text = `import { appendFileSync } from 'node:fs'\nexport default { ...${JSON.stringify(raw)}, beforePage() { appendFileSync(new URL('./hook-ran', import.meta.url), 'hook\\n') } }\n`
   const file = path.join(root, 'lhkit.config.mjs')
   await fs.writeFile(file, text)

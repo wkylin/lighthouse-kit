@@ -30,7 +30,7 @@ npx lighthouse-kit scan --url https://example.com --max-pages 100 --max-depth 5
 npx lighthouse-kit scan '/about?lang=zh#intro' --url https://example.com --runs 3
 ```
 
-未指定页面时，从完整入口网址、sitemap 和浏览器渲染后的站内链接自动发现页面，默认最多 50 页、链接深度 3 层，再逐页执行一次手机模式扫描和规则分析。结果写入当前目录的 `.lhkit/`，终端会输出 HTML 总览和文档路径，不会创建配置文件。`--runs 3` 可让每页多次扫描取中位数。也支持 `run --url`，会在完成后打开总览。
+未指定页面时，从完整入口网址、sitemap 和浏览器渲染后的站内链接自动发现页面，默认最多 50 页、链接深度 3 层，再逐页执行一次 Lighthouse 扫描和规则分析（默认移动模式，可用 `--form-factor desktop` 切换桌面模式）。结果写入当前目录的 `.lhkit/`，终端会输出交互式诊断页、HTML 总览和文档路径，不会创建配置文件。`--runs 3` 可让每页多次扫描取中位数。也支持 `run --url`，会在完成后打开交互式诊断页。
 
 需要构建项目、选择多个页面或自定义登录、源码映射及 AI 时，在业务项目中安装并配置，使用该项目原有的包管理器：
 
@@ -222,11 +222,12 @@ export default {
 | 命令 | 作用 |
 | --- | --- |
 | `npx lhkit init` | 生成配置模板 |
-| `npx lhkit run [页面…]` | 构建、起服务、扫描、分析、生成文档并打开总览 |
+| `npx lhkit run [页面…]` | 构建、起服务、扫描、分析、生成文档并打开交互式诊断页 |
 | `npx lhkit build` | 仅构建 |
 | `npx lhkit scan [页面…]` | 跳过构建，起服务、扫描、分析并生成文档 |
 | `npx lhkit analyze [轮次]` | 重新分析已有轮次并生成文档，可调用已启用的模型 API |
-| `npx lhkit preview [轮次]` | 打开总览 |
+| `npx lhkit preview [轮次]` | 打开交互式诊断页；旧轮次回退到总览 |
+| `npx lhkit tui [轮次]` | 在交互式终端浏览页面和 Playbook；方向键或 `j`/`k` 移动，`Tab` 切换区域，`Enter`/`o` 打开报告，`q` 退出 |
 | `npx lhkit compare <A> <B>` | 生成两轮对比文档 |
 | `npx lhkit ai-export [轮次]` | 导出会话分析任务，不调用 API |
 | `npx lhkit ai-import <回答文件> [轮次]` | 校验并写回会话建议，不重扫、不调用 API |
@@ -238,11 +239,15 @@ export default {
 | `--name NAME` | `run`、`scan` | 命名轮次，免于自动清理；使用未用过的名称 |
 | `--url URL` | `run`、`scan` | 覆盖目标地址；无配置时使用默认参数；跳过构建和起服务 |
 | `--max-pages N` / `--max-depth N` | `run`、`scan` | 自动发现最多页面数 / 链接深度，默认 `50` / `3` |
+| `--preset quick|deep` | `run`、`scan` | 选择页面覆盖范围；未指定时保持原有行为 |
+| `--form-factor mobile|desktop` | `run`、`scan` | 覆盖本轮设备模式；默认沿用配置，缺省为移动端 |
 | `--ai-dry-run` | `run`、`scan`、`analyze` | 预览已启用的 API 分析任务，不请求 API、不写 AI 缓存 |
 | `--force` | `init` | 覆盖已有配置 |
 | `--help` / `--version` | 顶层调用 | `npx lhkit --help` / `npx lhkit --version` |
 
-页面参数须以 `/` 开头，传入后替换配置中的页面选择，轮次标记为部分扫描。轮次名称以字母或数字开头，只包含字母、数字、`.`、`_`、`-`。不支持的参数会报配置错误。
+`tui` 需要交互式终端；脚本或 CI 环境请使用 `preview` 打开浏览器报告。
+
+页面参数须以 `/` 开头，传入后替换配置中的页面选择，轮次标记为部分扫描。`quick` 扫描命令行页面、配置页面，或在页面隐式自动发现时只扫描入口页；`deep` 从命令行页面或配置页面开始自动发现，并遵守 `crawl.maxPages`、`crawl.maxDepth` 限制。未指定 preset 时保持既有页面选择行为。每轮只扫描一种设备；设备与扫描配置写入轮次元数据，设备或扫描配置不同时，对比会提示不可直接比较。轮次名称以字母或数字开头，只包含字母、数字、`.`、`_`、`-`。不支持的参数会报配置错误。
 
 ### 常用配置项
 
@@ -254,7 +259,7 @@ export default {
 | `serve.port` / `serve.proxy` | `4173` / `{}` | 静态模式端口和接口前缀代理，支持 WebSocket |
 | `serve.readyPath` / `serve.timeoutMs` | `'/'` / `60000` | 服务就绪探测路径和超时（毫秒） |
 | `runs` / `visit` | `1` / `'first'` | 多次取中位数；`'repeat'` 会先预热以测试回访 |
-| `formFactor` | `'mobile'` | 当前仅支持移动端配置 |
+| `formFactor` | `'mobile'` | Lighthouse 设备模式：`'mobile'` 或 `'desktop'`；可用 `--form-factor` 覆盖单轮配置 |
 | `categories` | 五类全扫 | `performance`、`accessibility`、`best-practices`、`seo`、`agentic-browsing` |
 | `beforePage` | 无 | `async ({ page, url, warmup }) => {}`，准备登录态或页面状态 |
 | `scenarios` | `true` | 默认键盘焦点探测与 A/B/C 堆快照；数组替换为自定义业务场景，`false` 或 `[]` 关闭 |

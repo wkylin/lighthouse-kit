@@ -4,6 +4,7 @@ import fs from 'node:fs'
 import path from 'node:path'
 import { parseArgs } from 'node:util'
 import { analyzeRound, readAnalysis, writeAnalysis } from './analyze/index.mjs'
+import { classifyPlaybook } from './analyze/playbook.mjs'
 import { carryForwardAi, enrichWithAi } from './ai/index.mjs'
 import { exportAiRequest, importAiReply, readAiJson } from './ai/exchange.mjs'
 import { stageImportOutputs, withImportLock } from './ai/import-output.mjs'
@@ -20,6 +21,8 @@ import { installHint, writeConfigTemplate } from './init.mjs'
 import { createLogger, withFile } from './log.mjs'
 import { openInBrowser } from './preview.mjs'
 import { writeIndex } from './report/index-page.mjs'
+import { writeDiagnostics } from './report/diagnostics.mjs'
+import { runTui } from './tui/index.mjs'
 import { createRound, pruneRounds, readRoundMeta, resolveRound, staleRoundsHint, writeRoundMeta } from './round.mjs'
 import { scanRound } from './scan.mjs'
 import { startTarget } from './serve/index.mjs'
@@ -33,6 +36,7 @@ const ALLOWED = {
   scan: ['runs', 'name', 'url', 'max-pages', 'max-depth', 'preset', 'form-factor', 'ai-dry-run', 'config'],
   analyze: ['ai-dry-run', 'config'],
   preview: ['config'],
+  tui: ['config'],
   compare: ['config'],
   'ai-export': ['config'],
   'ai-import': ['config'],
@@ -146,12 +150,13 @@ async function writeOutputs(roundDir, config, meta, log, { dryRun }) {
   return renderOutputs(roundDir, analysis, config, meta)
 }
 
-async function renderOutputs(roundDir, analysis, config, meta) {
+async function renderOutputs(roundDir, analysis, config, meta, { targetRoundDir = roundDir } = {}) {
   await writeAnalysis(roundDir, analysis)
   const { entry, ctx } = await docsContext(config.outDir, meta, analysis.pages)
   const docs = await writeDocs(roundDir, analysis, config, ctx)
+  const diagnostics = writeDiagnostics(roundDir, analysis, config, { relativeToDir: targetRoundDir })
   const index = writeIndex(roundDir, analysis, config.docs.audiences)
-  return { analysis, entry, docs, index }
+  return { analysis, entry, docs, index, diagnostics }
 }
 
 async function runOrScan(command, values, positionals, ctx) {
@@ -233,10 +238,11 @@ async function runOrScan(command, values, positionals, ctx) {
     if (removed.length) log.info(`已清理 ${removed.length} 个旧轮次`)
   }
   for (const f of out.docs.filter((d) => d.endsWith('.md'))) log.info(`文档：${f}`)
+  log.info(`诊断：${out.diagnostics}`)
   log.info(`总览：${out.index}`)
   const stale = await staleRoundsHint(config.outDir, meta.id)
   if (stale) log.info(stale)
-  if (command === 'run') openInBrowser(out.index, ctx.env)
+  if (command === 'run') openInBrowser(out.diagnostics, ctx.env)
   if (meta.status === 'failed-pages') {
     const allFailed = out.analysis.pages.every((p) => !p.ok)
     log.warn(`${meta.failedPages.length} 个页面扫描失败：${meta.failedPages.join('、')}`)
@@ -304,15 +310,30 @@ export async function runCli(argv, { cwd = process.cwd(), env = process.env, log
       const meta = await readRoundMeta(dir)
       const out = await writeOutputs(dir, config, meta, log, { dryRun: values['ai-dry-run'] === true })
       for (const f of out.docs.filter((d) => d.endsWith('.md'))) log.info(`文档：${f}`)
+      log.info(`诊断：${out.diagnostics}`)
       log.info(`总览：${out.index}`)
       return 0
     }
     case 'preview': {
       const config = await loadConfig(configDir)
-      const index = path.join(await resolveRound(config.outDir, positionals[0]), 'index.html')
-      if (!fs.existsSync(index)) throw new ConfigError(`配置错误：${index} 不存在，请先运行 lhkit analyze`)
-      log.info(`总览：${index}`)
-      openInBrowser(index, env)
+      const roundDir = await resolveRound(config.outDir, positionals[0])
+      const diagnostics = path.join(roundDir, 'diagnostics.html')
+      const index = path.join(roundDir, 'index.html')
+      const preview = fs.existsSync(diagnostics) ? diagnostics : index
+      if (!fs.existsSync(preview)) throw new ConfigError(`配置错误：${index} 不存在，请先运行 lhkit analyze`)
+      log.info(`报告：${preview}`)
+      openInBrowser(preview, env)
+      return 0
+    }
+    case 'tui': {
+      if (positionals.length > 1) throw new ConfigError('配置错误：用法 lhkit tui [轮次]')
+      const config = await loadConfig(configDir)
+      const roundDir = await resolveRound(config.outDir, positionals[0])
+      const analysisFile = path.join(roundDir, 'analysis.json')
+      if (!fs.existsSync(analysisFile)) throw new ConfigError(`配置错误：${analysisFile} 不存在，请先运行 lhkit analyze`)
+      const analysis = await readAnalysis(roundDir)
+      const playbook = classifyPlaybook(analysis.findings ?? [])
+      await runTui({ analysis, playbook, roundDir, open: (file) => openInBrowser(file, env) })
       return 0
     }
     case 'ai-export': {
@@ -334,9 +355,10 @@ export async function runCli(argv, { cwd = process.cwd(), env = process.env, log
         const reply = await readAiJson(path.resolve(cwd, positionals[0]))
         const analysis = await importAiReply(dir, previous, config, reply)
         const meta = await readRoundMeta(dir)
-        return stageImportOutputs(dir, config, (stage) => renderOutputs(stage, analysis, config, meta))
+        return stageImportOutputs(dir, config, (stage) => renderOutputs(stage, analysis, config, meta, { targetRoundDir: dir }))
       })
       for (const f of out.docs.filter((d) => d.endsWith('.md'))) log.info(`文档：${f}`)
+      log.info(`诊断：${out.diagnostics}`)
       log.info(`总览：${out.index}`)
       return 0
     }

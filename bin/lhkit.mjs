@@ -14,12 +14,13 @@ export const HELP = `lhkit ${pkg.version} — 本地 Lighthouse 扫描、报告�
 命令：
   init [--force]                         生成 lhkit.config.mjs 模板
   run [页面…] [--runs N] [--name X] [--url U] [--preset quick|deep] [--form-factor mobile|desktop] [--ai-dry-run]
-                                         全流程：构建 → 起服务 → 扫描 → 分析 → 文档 → 打开总览
+                                         全流程：构建 → 起服务 → 扫描 → 分析 → 文档 → 打开交互式诊断
   build                                  只构建
   scan [页面…] [--runs N] [--name X] [--url U] [--preset quick|deep] [--form-factor mobile|desktop] [--ai-dry-run]
                                          不构建：起服务、扫描、分析、出文档，不打开浏览器
-  analyze [轮次] [--ai-dry-run]           对已有轮次重新分析、重新生成文档
-  preview [轮次]                          在浏览器打开总览
+  analyze [轮次] [--ai-dry-run]           对已有轮次重新分析、重新生成诊断页和文档
+  preview [轮次]                          在浏览器打开交互式诊断页
+  tui [轮次]                              在终端浏览诊断；方向键/j/k 移动，Tab 切换，Enter 打开，q 退出
   compare <A> <B>                        对比两个轮次
   ai-export [轮次]                       导出当前助手可分析的证据与源码任务，不调用 API
   ai-import <回答文件> [轮次]             校验并写回助手建议，重新生成报告，不调用 API
