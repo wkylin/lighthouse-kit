@@ -9,6 +9,7 @@ Scan a URL directly, or configure your project to **build → start a server →
 
 - Scan performance, accessibility, best practices, SEO, and Agentic Browsing. Get an HTML overview, original Lighthouse reports, and developer and lead reports in Markdown / HTML.
 - Use a manifest and source maps to link resources to source files, merge findings across pages, and prioritize work.
+- Generate an offline website wiki and relationship graph from source routes and accessible pages with `wiki`.
 - Connect Claude, OpenAI, DeepSeek, or a compatible API, or use a skill to reuse your current Codex or Claude Code session.
 
 See the [user guide (Chinese)](docs/user-guide.md) for detailed steps and troubleshooting, [types/index.d.ts](types/index.d.ts) for configuration types, and [docs/design.md](docs/design.md) for the implementation design.
@@ -47,6 +48,22 @@ npx lhkit run
 At a pnpm workspace **root**, use `pnpm add -Dw lighthouse-kit`. For a workspace package, enter its directory or use `--filter`. Run subsequent commands with `pnpm exec lhkit run` or `yarn lhkit run` as appropriate. Resolve existing npm overrides conflicts in the application's dependency declarations before installing.
 
 To run without a project dependency, use `npx lighthouse-kit init` and `npx lighthouse-kit run`. You can also add `"perf": "lhkit run"` and `"perf:scan": "lhkit scan"` to your package scripts.
+
+### Website wiki and route graph
+
+Generate a wiki without running Lighthouse scoring:
+
+```bash
+npx lhkit wiki                                # analyze the current source tree
+npx lhkit wiki --source ./apps/web            # analyze a local project
+npx lhkit wiki --url https://example.com      # crawl accessible same-origin pages
+npx lhkit wiki --source ./apps/web --url https://example.com
+npx lhkit wiki --source ./apps/web --output ./local-reports
+```
+
+Each run creates a new directory under `.lhkit/wiki/` (or the chosen output parent), containing offline `wiki.html`, `wiki.md`, and `wiki.json`. Website mode needs Chrome / Chromium and supports `--config`, `--max-pages`, and `--max-depth`. Source-only mode does not run project code or require a browser. Both modes label evidence and coverage limitations; matching paths are hints, not proof of the same runtime page.
+
+Source analysis covers a conservative static subset and reports dynamic or unrecognized routes. Website discovery uses same-origin links and sitemaps, reads page labels without submitting forms, and cannot guarantee unlinked, authenticated, parameterized, or interaction-only routes. A configured `beforePage` hook still runs; use it only on sites you are authorized to scan. Reports omit cookies, entered values, and full page bodies, but page titles, control labels, and safe paths can still contain site information; handle output appropriately.
 
 ### Skill: analyze with your current assistant
 

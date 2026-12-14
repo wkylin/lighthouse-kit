@@ -16,6 +16,8 @@ export const HELP = `lhkit ${pkg.version} — 本地 Lighthouse 扫描、报告�
   run [页面…] [--runs N] [--name X] [--url U] [--preset quick|deep] [--form-factor mobile|desktop] [--ai-dry-run]
                                          全流程：构建 → 起服务 → 扫描 → 分析 → 文档 → 打开交互式诊断
   build                                  只构建
+  wiki [源码目录] [--source 目录] [--url U] [--output 目录] [--max-pages N] [--max-depth N]
+                                         生成网站 Wiki、路由与知识图谱（无需 Lighthouse 扫分）
   scan [页面…] [--runs N] [--name X] [--url U] [--preset quick|deep] [--form-factor mobile|desktop] [--ai-dry-run]
                                          不构建：起服务、扫描、分析、出文档，不打开浏览器
   analyze [轮次] [--ai-dry-run]           对已有轮次重新分析、重新生成诊断页和文档
@@ -35,6 +37,13 @@ export const HELP = `lhkit ${pkg.version} — 本地 Lighthouse 扫描、报告�
   lhkit scan --url https://example.com --max-pages 100 --max-depth 5
   lhkit scan /about --url https://example.com --runs 3
   有配置时沿用项目设置，--url / --runs / 页面参数优先；URL 模式跳过构建和起服务。
+
+网站 Wiki：
+  lhkit wiki                              静态分析当前目录源码，不运行目标代码
+  lhkit wiki --source ./apps/web          静态分析指定源码目录
+  lhkit wiki --url https://example.com    抓取同源可访问页面与链接
+  lhkit wiki --source . --url https://example.com  同时记录源码和站点观察
+  --output 指定报告父目录；每次新建独立报告目录，避免覆盖历史。
 
 自动发现（未指定命令行页面或配置 pages 时）：
   从入口、sitemap 和渲染后的站内链接发现同源页面，逐页扫描。

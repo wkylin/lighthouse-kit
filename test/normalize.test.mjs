@@ -182,3 +182,13 @@ test('page facts: LCP element selector and phases from lcp-breakdown-insight, to
 test('page facts are empty, not broken, when the report lacks those audits', () => {
   assert.deepEqual(pageFacts({ audits: {} }), { lcpElement: null, lcpPhases: [], topScripts: [] })
 })
+
+test('placeholder LCP matching requires a complete configured ID or class token', async () => {
+  const { isPlaceholderLcp } = await import('../src/analyze/normalize.mjs')
+  assert.equal(isPlaceholderLcp('div#bsp > p.bsp__line > span', ['#bsp']), true)
+  assert.equal(isPlaceholderLcp('div#bsp2 > span', ['#bsp']), false)
+  assert.equal(isPlaceholderLcp('div.hero > p', ['#bsp']), false)
+  assert.equal(isPlaceholderLcp('', ['#bsp']), null)
+  assert.equal(isPlaceholderLcp('div#bsp', []), null)
+  assert.equal(isPlaceholderLcp('div.loading > span', ['.loading']), true)
+})

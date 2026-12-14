@@ -168,6 +168,8 @@ export interface UserConfig {
   categories?: Category[]
   /** Chrome 可执行文件路径；默认自动查找（也可用环境变量 CHROME_PATH）。 */
   chromePath?: string
+  /** 标识加载遮罩的简单 ID 或类选择器；用于提示 LCP 可能不是业务内容。 */
+  lcpPlaceholderSelectors?: string[]
   /** 把问题对到源码：Vite manifest 和 source map 所在目录（相对项目根目录）。 */
   sourceMap?: { manifest?: string; maps?: string }
   /** Performance 时间线与完整 Memory 堆快照；原始文件保存在各运行目录。 */

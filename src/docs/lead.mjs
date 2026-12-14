@@ -1,3 +1,4 @@
+import { lcpContextSection } from './lcp-context.mjs'
 // 负责人版文档：分数、最差页面、与上一轮的变化、问题类别分布、趋势；不含代码细节。
 import { CATEGORY_LABELS, CATEGORY_ORDER } from '../analyze/rules.mjs'
 import { memorySection } from './memory.mjs'
@@ -147,6 +148,7 @@ export function renderLeadDoc(analysis, ctx) {
   lines.push(`- 方式：Lighthouse ${r.lighthouseVersion}，${formFactorLabel(r.formFactor)}，${VISIT_LABELS[r.visit] ?? r.visit}，每页 ${r.runs} 次`)
   lines.push(`- 页面：${analysis.pages.length} 个，成功 ${ok}，失败 ${analysis.pages.length - ok}`, '')
   scoresSection(analysis, lines)
+  lcpContextSection(analysis, lines)
   scenariosSection(analysis, lines)
   memorySection(analysis, lines, { findings: true })
   profilingSection(analysis, lines)

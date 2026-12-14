@@ -3,7 +3,7 @@ import fs from 'node:fs/promises'
 import path from 'node:path'
 import { readRoundMeta, pageSlug } from '../round.mjs'
 import { mergeFindings } from './merge.mjs'
-import { findingsForPage, pageFacts } from './normalize.mjs'
+import { findingsForPage, isPlaceholderLcp, pageFacts } from './normalize.mjs'
 import { createSourceResolver } from './sourcemap.mjs'
 import { aggregateMemory, memoryForSummary } from '../memory-summary.mjs'
 import { memoryFindingsForPage } from './memory.mjs'
@@ -122,11 +122,12 @@ export async function analyzeRound(roundDir, config) {
       }
     }
     const pf = pageFacts(lhr)
+    if (config.lcpPlaceholderSelectors?.length) pf.lcpPlaceholder = isPlaceholderLcp(pf.lcpElement?.selector, config.lcpPlaceholderSelectors)
     for (const s of pf.topScripts) s.source = resolve(s.url)
     facts[page] = pf
   }
   /** @type {import('../types.mjs').Analysis} */
-  const analysis = { round: meta, pages, findings: mergeFindings(perPage), facts, aiSent: [] }
+  const analysis = { round: meta, pages, findings: mergeFindings(perPage), facts, lcpPlaceholderSelectors: config.lcpPlaceholderSelectors ?? [], aiSent: [] }
   await writeAnalysis(roundDir, analysis)
   return analysis
 }

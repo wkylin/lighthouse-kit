@@ -81,10 +81,13 @@ async function readSitemap(page, url, timeoutMs) {
 /**
  * Discover same-origin routes before measurement; never reuse this browser for Lighthouse.
  * @param {{config: import('./types.mjs').Config, origin: string, chromePath: string, signal?: AbortSignal,
- *   log: {info:(message:string)=>void, warn:(message:string)=>void}}} opts
+ *   log: {info:(message:string)=>void, warn:(message:string)=>void},
+ *   acceptCandidate?:(candidate:ReturnType<typeof pageCandidate>)=>boolean,
+ *   allowNavigationUrl?:(url:string)=>boolean,
+ *   onPage?:(visit:{page:any,entry:any,links:string[],finalUrl:string})=>Promise<void>}} opts
  * @returns {Promise<{origin:string,pages:string[],visited:number,limited:boolean,limitReasons:string[],errors:number,skipped:{url:string,reason:string}[]}>}
  */
-export async function discoverPages({ config, origin, chromePath, signal, log, startPages }) {
+export async function discoverPages({ config, origin, chromePath, signal, log, startPages, acceptCandidate, allowNavigationUrl, onPage }) {
   const { maxPages, maxDepth, timeoutMs } = config.crawl
   let browser
   let closing
@@ -123,7 +126,8 @@ export async function discoverPages({ config, origin, chromePath, signal, log, s
       try { outside = siteOrigin !== null && new URL(request.url()).origin !== siteOrigin } catch {}
       const mainFrameNavigation = request.isNavigationRequest() && request.frame() === page.mainFrame()
       const sitemapRequest = activeSitemap && (request.url() === activeSitemap || request.redirectChain().some(previous => previous.url() === activeSitemap))
-      const block = outside && (mainFrameNavigation || sitemapRequest)
+      const block = (outside && (mainFrameNavigation || sitemapRequest)) ||
+        (mainFrameNavigation && allowNavigationUrl && !allowNavigationUrl(request.url()))
       void (block ? request.abort('blockedbyclient') : request.continue()).catch(() => {})
     })
     await page.setRequestInterception(true)
@@ -147,6 +151,7 @@ export async function discoverPages({ config, origin, chromePath, signal, log, s
     const add = (value, base, depth, entry = false) => {
       const candidate = pageCandidate(value, base, siteOrigin, { entry })
       if (!candidate || keys.has(candidate.key)) return
+      if (acceptCandidate && !acceptCandidate(candidate)) return
       if (depth > maxDepth) { limit(`链接深度超过 ${maxDepth}`); return }
       if (entries.length >= maxPages) { limit(`页面数超过 ${maxPages}`); return }
       if (slugs.has(candidate.slug)) {
@@ -155,8 +160,17 @@ export async function discoverPages({ config, origin, chromePath, signal, log, s
       }
       keys.add(candidate.key)
       slugs.set(candidate.slug, candidate.url.href)
-      entries.push({ ...candidate, depth, skip: false })
+      const found = { ...candidate, depth, skip: false }
+      entries.push(found)
       log.info(`发现页面 ${entries.length}：${candidate.page}`)
+      return found
+    }
+    const observe = async (entry, links) => {
+      if (!onPage || !entry) return
+      try { await onPage({ page, entry, links: links.links, finalUrl: page.url() }) } catch {
+        signal?.throwIfAborted()
+        fail(entry.url.href, '页面内容采集失败')
+      }
     }
     for (let seedIndex = 0; seedIndex < seeds.length; seedIndex++) {
       if (entries.length >= maxPages) {
@@ -184,9 +198,10 @@ export async function discoverPages({ config, origin, chromePath, signal, log, s
         fail(seedUrl, `入口重定向到不同 origin：${finalEntry.origin}`)
         continue
       }
-      add(finalEntry.href === new URL(seedUrl).href ? seedUrl : finalEntry.href, finalEntry.href, 0, true)
+      const entry = add(finalEntry.href === new URL(seedUrl).href ? seedUrl : finalEntry.href, finalEntry.href, 0, true)
       const links = await readLinks(page)
       if (links.limited) limit('单页链接超过 2000 条')
+      await observe(entry, links)
       discoveredSeedLinks.push(...links.links.map(link => ({ link, base: finalEntry.href })))
     }
     if (!entries.length) throw new Error(`自动发现没有可扫描的入口页面：${firstEntryUrl}`)
@@ -228,6 +243,7 @@ export async function discoverPages({ config, origin, chromePath, signal, log, s
         visited++
         const links = await readLinks(page)
         if (links.limited) limit('单页链接超过 2000 条')
+        await observe(current, links)
         for (const link of links.links) add(link, page.url(), current.depth + 1)
       } catch (error) {
         signal?.throwIfAborted()

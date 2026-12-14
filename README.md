@@ -9,6 +9,7 @@
 
 - 扫描性能、无障碍、最佳实践、SEO 和 Agentic Browsing，生成 HTML 总览、原始 Lighthouse 报告，以及开发版、负责人版 Markdown / HTML 文档。
 - 通过 manifest 和 source map 将资源关联到源码，合并多页面问题并排序，方便确定优化顺序。
+- 使用 `wiki` 生成源码路由、可访问页面和知识图谱，输出离线 Wiki、交互图和结构化数据。
 - 可直接接入 Claude、OpenAI、DeepSeek 或兼容 API，也可通过 skill 复用 Codex、Claude Code 等助手的当前会话。
 
 完整步骤与排错见 [中文操作手册](docs/user-guide.md)；配置类型见 [types/index.d.ts](types/index.d.ts)；实现设计见 [docs/design.md](docs/design.md)。
@@ -47,6 +48,27 @@ npx lhkit run
 pnpm workspace **根目录**安装使用 `pnpm add -Dw lighthouse-kit`；子包安装可进入该子包或使用 `--filter`。后续命令可对应写为 `pnpm exec lhkit run` 或 `yarn lhkit run`。若已有 npm overrides 冲突，应先处理业务项目的依赖声明。
 
 不安装到项目也可用 `npx lighthouse-kit init`、`npx lighthouse-kit run`。项目脚本可添加 `"perf": "lhkit run"` 和 `"perf:scan": "lhkit scan"`。
+
+### 网站 Wiki 与路由知识图谱
+
+无需运行 Lighthouse 评分，可独立为本地项目和已运行的网站生成 Wiki：
+
+```bash
+# 在项目目录运行：只分析源码，不执行目标项目代码
+npx lhkit wiki
+# 指定源码目录
+npx lhkit wiki --source ./apps/web
+# 从网址采集可访问页面、标题和站内链接（需要 Chrome / Chromium）
+npx lhkit wiki --url https://example.com --max-pages 100 --max-depth 5
+# 同时保留两种来源；同路径关系只是待确认线索
+npx lhkit wiki --source ./apps/web --url https://example.com
+# 指定报告父目录；每次在其下创建独立目录，不覆盖旧报告
+npx lhkit wiki --source ./apps/web --output ./local-reports
+```
+
+输出包括可离线打开的 `wiki.html`、`wiki.md` 和 `wiki.json`；默认写入当前目录 `.lhkit/wiki/` 下的新目录。CLI 会打印本次实际路径，不需要配置文件或 AI 密钥。只有网址模式才需要浏览器；`--config`、`--max-pages`、`--max-depth` 仅在提供 `--url` 时使用，可沿用配置的浏览器路径、抓取限制和 `beforePage`。
+
+源码分析是静态分析，不执行目标项目：动态生成或难以静态解析的路由会在覆盖信息中标记，不能假定所有框架均完全支持。网址模式只读取同源可访问页面及链接，不自动点击按钮或提交表单；未链接页面、受登录限制页面、动态参数和交互内部逻辑可能无法发现。若配置了用户自己的 `beforePage`，该回调仍按配置运行；只对有权限扫描的站点使用。输出不包含 Cookie、输入值或完整页面正文，但页面标题、控件标签和安全路径仍可能包含网站信息，请按目标站点的数据权限保管结果。
 
 ### Skill：使用当前助手分析
 
@@ -445,3 +467,9 @@ npx lhkit compare before after
 | `4` | 部分页面失败，成功页面的报告仍会生成 |
 
 [返回安装](#安装) · [配置](#配置) · [Options](#options) · [English](README.en.md)
+
+### 加载遮罩与 LCP
+
+如果页面启动时有加载遮罩，可在配置中设置 `lcpPlaceholderSelectors: ['#bsp']`（仅支持简单 ID 或类选择器）。分析时将 Lighthouse 代表运行中记录的 LCP 元素选择器与这些标记匹配，开发版和负责人版报告会提示匹配数以及缺少元素证据的页面数。未配置时不推测各项目的遮罩。
+
+此分类不会改动 Lighthouse 的 LCP 或评分；未匹配并不代表业务已就绪。多次运行时，表格数值可能是中位数，但元素分类来自代表运行。业务内容可见时间需要另外采集；重新分析旧轮次也不会补出从未记录过的就绪时间。

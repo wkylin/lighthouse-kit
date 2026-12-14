@@ -222,6 +222,10 @@ export function normalizeConfig(raw, root, configFile, overrides = {}) {
   const exclude = [...BUILTIN_EXCLUDE]
   for (const p of aiRaw.exclude ?? []) if (!exclude.includes(p)) exclude.push(p)
 
+  const placeholders = raw.lcpPlaceholderSelectors ?? []
+  if (!Array.isArray(placeholders) || placeholders.some((s) => typeof s !== 'string' || !/^[#.][a-zA-Z_][a-zA-Z0-9_-]*$/.test(s)))
+    fail('lcpPlaceholderSelectors 必须是简单的 ID 或类选择器数组，例如 ["#splash", ".loading"]')
+
   const smRaw = isObject(raw.sourceMap) ? raw.sourceMap : {}
 
   if (raw.profiling != null && !isObject(raw.profiling)) fail('profiling 必须是配置对象')
@@ -256,6 +260,7 @@ export function normalizeConfig(raw, root, configFile, overrides = {}) {
     categories: Array.isArray(raw.categories) && raw.categories.length ? [...raw.categories] : [...DEFAULT_CATEGORIES],
     chromePath: raw.chromePath ?? null,
     sourceMap: { manifest: abs(smRaw.manifest), maps: abs(smRaw.maps) },
+    lcpPlaceholderSelectors: [...new Set(placeholders)],
     profiling,
     docs: { audiences: [...audiences], lang: 'zh-CN' },
     ai: {

@@ -141,3 +141,15 @@ export function pageFacts(lhr) {
     .map((r) => ({ url: r.url, ms: Math.round(r.total), source: null }))
   return { lcpElement, lcpPhases, topScripts: scripts }
 }
+
+/** Compare simple configured ID/class tokens with the selected LCP node's selector path.
+ * null means no node/selector evidence; false never means the node is business-ready.
+ */
+export function isPlaceholderLcp(selector, placeholders) {
+  if (!Array.isArray(placeholders) || placeholders.length === 0 || typeof selector !== 'string' || !selector.trim()) return null
+  return placeholders.some((token) => {
+    if (typeof token !== 'string' || !/^[#.][a-zA-Z_][a-zA-Z0-9_-]*$/.test(token)) return false
+    const escaped = token.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
+    return new RegExp(`${escaped}(?![a-zA-Z0-9_-])`).test(selector)
+  })
+}

@@ -5,7 +5,7 @@
 /** @typedef {{ root: string, configFile: string|null, build: {command: string, env: Record<string,string>}|null, serve: ServeConfig,
  *   https: {enabled: boolean, port: number}, pages: string[], crawl: {enabled: boolean, maxPages: number, maxDepth: number, timeoutMs: number}, beforePage: ((ctx:{page:any, url:string, warmup:boolean}) => Promise<void>)|null,
  *   scenarios: (import('../types/index.d.ts').ScenarioConfig & {scope:'keyboard-focus'|'business'})[], runs: number, visit: 'first'|'repeat', formFactor: 'mobile'|'desktop', categories: string[], chromePath: string|null,
- *   sourceMap: {manifest: string|null, maps: string|null}, profiling:{performance:boolean,cpuSampling:boolean,heapSnapshot:boolean,maxSnapshotBytes:number,timeoutMs:number}, docs: {audiences: ('dev'|'lead')[], lang: 'zh-CN'},
+ *   sourceMap: {manifest: string|null, maps: string|null}, lcpPlaceholderSelectors: string[], profiling:{performance:boolean,cpuSampling:boolean,heapSnapshot:boolean,maxSnapshotBytes:number,timeoutMs:number}, docs: {audiences: ('dev'|'lead')[], lang: 'zh-CN'},
  *   ai: {enabled: boolean, provider: import('../types/index.d.ts').AiProvider, model: string, apiKeyEnv: string, baseURL: string|null,
  *     responseFormat: 'auto'|'json-schema'|'json'|'text', timeoutMs: number, maxRetries: number, maxTokens: number,
  *     concurrency: number, cache: boolean, maxFileChars: number, maxFindingChars: number, language: string, instructions: string,
@@ -49,9 +49,9 @@
 /** @typedef {Finding & { pages:string[], impactTotal:number, perPage:{page:string, impact:number, evidence:Evidence[]}[], ai:AiAdvice|null }} MergedFinding */
 /** @typedef {{finding:MergedFinding, impact:'high'|'low', effort:'high'|'low', reasons:string[]}} PlaybookItem */
 /** @typedef {{doFirst:PlaybookItem[], plan:PlaybookItem[], opportunistic:PlaybookItem[], defer:PlaybookItem[], unclassified:{finding:MergedFinding,impact:'high'|'low'|null,effort:'high'|'low'|null,reason:string}[]}} PlaybookClassification */
-/** @typedef {{ lcpElement:{selector:string, snippet:string}|null, lcpPhases:{phase:string, ms:number}[], topScripts:{url:string, ms:number, source:{file:string,share:number}|null}[] }} PageFacts */
+/** @typedef {{ lcpElement:{selector:string, snippet:string}|null, lcpPhases:{phase:string, ms:number}[], lcpPlaceholder?:boolean|null, topScripts:{url:string, ms:number, source:{file:string,share:number}|null}[] }} PageFacts */
 /** aiSent：真正发送给 AI 的内容；aiPlanned：--ai-dry-run 时本会发送的内容（不进文档）。 */
-/** @typedef {{ round:RoundMeta, pages:PageSummary[], findings:MergedFinding[], facts:Record<string,PageFacts>, aiSent:{finding:string, file:string, chars:number}[], aiPlanned?:{finding:string, file:string, chars:number}[] }} Analysis */
+/** @typedef {{ round:RoundMeta, pages:PageSummary[], findings:MergedFinding[], facts:Record<string,PageFacts>, lcpPlaceholderSelectors?:string[], aiSent:{finding:string, file:string, chars:number}[], aiPlanned?:{finding:string, file:string, chars:number}[] }} Analysis */
 /** @typedef {{ roundId:string, name:string|null, partial:boolean, origin:string, lighthouseVersion:string, visit:string, formFactor:string, runs:number, scanProfile?:'default'|'quick'|'deep',
  *   git:{commit:string,dirty:boolean}|null, buildFingerprint:string|null, finishedAt:string, pages:Record<string,{scores:Scores, metrics:Metrics}> }} HistoryEntry */
 

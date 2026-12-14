@@ -335,3 +335,11 @@ test('ai.sourceRoot defaults to src/ when the project has one, else the project 
   const bare = await fs.mkdtemp(path.join(os.tmpdir(), 'lhkit-src-'))
   assert.equal(normalizeConfig(raw, bare, path.join(bare, 'lhkit.config.mjs')).ai.sourceRoot, bare)
 })
+
+test('LCP placeholder selectors are optional simple IDs or class tokens', () => {
+  const raw = { serve: { url: 'https://x.test' }, pages: ['/'] }
+  assert.deepEqual(norm(raw).lcpPlaceholderSelectors, [])
+  assert.deepEqual(norm({ ...raw, lcpPlaceholderSelectors: ['#bsp', '.loading', '#bsp'] }).lcpPlaceholderSelectors, ['#bsp', '.loading'])
+  for (const invalid of ['#bsp', [null], ['#bsp .text'], ['*'], [''], [1], {}])
+    assert.throws(() => norm({ ...raw, lcpPlaceholderSelectors: invalid }), ConfigError)
+})

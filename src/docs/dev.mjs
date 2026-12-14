@@ -1,3 +1,4 @@
+import { lcpContextSection } from './lcp-context.mjs'
 // 开发版文档：问题清单（证据、源码位置、建议），以及各页面要点。
 import { CATEGORY_LABELS } from '../analyze/rules.mjs'
 import { memoryEvidenceLinks, memorySection } from './memory.mjs'
@@ -144,6 +145,7 @@ function pagesSection(a, lines) {
     if (facts?.lcpElement) {
       const phases = facts.lcpPhases.map((x) => `${PHASE_LABELS[x.phase] ?? x.phase} ${fmtMs(x.ms)}`).join('，')
       lines.push(`- LCP 元素：\`${facts.lcpElement.selector}\`${phases ? `；各阶段：${phases}` : ''}`)
+      if (facts.lcpPlaceholder === true) lines.push('- ⚠ 代表运行的 LCP 元素匹配配置的加载遮罩，不能作为业务内容就绪时间。')
     }
     if (facts?.topScripts.length) {
       const scripts = facts.topScripts.map((s) => `\`${shortUrl(s.url, a.round.origin)}\` ${fmtMs(s.ms)}${s.source ? `（${s.source.file}）` : ''}`)
@@ -181,6 +183,7 @@ function aiAppendix(a, lines) {
 export function renderDevDoc(analysis) {
   const lines = ['# 性能问题清单（开发版）', '']
   overview(analysis, lines)
+  lcpContextSection(analysis, lines)
   scenariosSection(analysis, lines, { details: true })
   memorySection(analysis, lines)
   profilingSection(analysis, lines, { details: true })

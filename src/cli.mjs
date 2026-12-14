@@ -38,12 +38,15 @@ const ALLOWED = {
   preview: ['config'],
   tui: ['config'],
   compare: ['config'],
+  wiki: ['config', 'source', 'url', 'output', 'max-pages', 'max-depth'],
   'ai-export': ['config'],
   'ai-import': ['config'],
 }
 
 const OPTIONS = {
   config: { type: 'string' },
+  source: { type: 'string' },
+  output: { type: 'string' },
   runs: { type: 'string' },
   name: { type: 'string' },
   url: { type: 'string' },
@@ -269,6 +272,47 @@ export async function runCli(argv, { cwd = process.cwd(), env = process.env, log
 
   const ctx = { cwd, env, log }
   switch (command) {
+    case 'wiki': {
+      if (positionals.length > 1 || (positionals.length && values.source))
+        throw new ConfigError('配置错误：用法 lhkit wiki [源码目录] [--source 目录] [--url 网址] [--output 目录]')
+      for (const key of ['source', 'url', 'output']) {
+        if (values[key] != null && !values[key].trim()) throw new ConfigError(`配置错误：--${key} 不能为空`)
+      }
+      const requestedSource = values.source ?? positionals[0] ?? (values.url ? null : cwd)
+      const sourceRoot = requestedSource == null ? null : path.resolve(cwd, requestedSource)
+      if (sourceRoot && (!fs.existsSync(sourceRoot) || !fs.statSync(sourceRoot).isDirectory()))
+        throw new ConfigError('配置错误：源码目录不存在或不是目录')
+      if (!values.url && (values['max-pages'] != null || values['max-depth'] != null || values.config != null))
+        throw new ConfigError('配置错误：--max-pages、--max-depth 和 --config 需要配合 --url 使用')
+      let website = null
+      if (values.url) {
+        let entry
+        try { entry = new URL(values.url) } catch { throw new ConfigError('配置错误：--url 必须是 HTTP/HTTPS 网址') }
+        if (!['http:', 'https:'].includes(entry.protocol) || entry.username || entry.password)
+          throw new ConfigError('配置错误：--url 必须是不含用户凭据的 HTTP/HTTPS 网址')
+        const config = await loadConfig(configDir, {
+          url: values.url,
+          maxPages: parseLimit(values['max-pages'], 'max-pages', 1),
+          maxDepth: parseLimit(values['max-depth'], 'max-depth', 0),
+        })
+        website = { config, origin: entry.origin, chromePath: findChrome(config, env), startPages: [`${entry.pathname}${entry.search}${entry.hash}`] }
+      }
+      const outputBase = path.resolve(cwd, values.output ?? '.lhkit/wiki')
+      const ac = new AbortController()
+      const offStop = onStop(ac, log)
+      try {
+        const { generateWiki } = await import('./wiki/index.mjs')
+        const out = await generateWiki({ sourceRoot, website, outputBase, signal: ac.signal, log })
+        log.info(`Wiki：${out.html}`)
+        log.info(`Markdown：${out.markdown}`)
+        log.info(`图谱数据：${out.json}`)
+        log.info(`结果：${out.nodes} 个节点、${out.edges} 条关系；覆盖范围见报告`)
+        return 0
+      } catch (error) {
+        if (ac.signal.aborted) { log.info('Wiki 分析已中断'); return 1 }
+        throw error
+      } finally { offStop() }
+    }
     case 'init': {
       const root = path.resolve(configDir)
       const file = writeConfigTemplate(root, { force: values.force === true })

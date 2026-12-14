@@ -267,3 +267,21 @@ test('memory findings and tables are included in both generated HTML reports', a
   }
   assert.ok(dev.includes('href="../pages/m/home/run-3/memory.json"'))
 })
+
+test('reports distinguish placeholder LCP from business readiness and missing evidence', () => {
+  const a = structuredClone(analysis)
+  a.lcpPlaceholderSelectors = ['#bsp']
+  a.facts['/m/home'].lcpPlaceholder = true
+  const dev = renderDevDoc(a)
+  const lead = renderLeadDoc(a, { baseline: null, trend: [] })
+  for (const md of [dev, lead]) {
+    assert.match(md, /## LCP 元素与业务就绪/)
+    assert.match(md, /1 个 LCP 元素匹配配置的加载遮罩/)
+    assert.match(md, /代表运行/)
+    assert.match(md, /未匹配也不证明业务内容已就绪/)
+    assert.match(md, /本报告没有采集这些时间/)
+  }
+  assert.match(dev, /代表运行的 LCP 元素匹配配置的加载遮罩/)
+  delete a.lcpPlaceholderSelectors
+  assert.doesNotMatch(renderDevDoc(a), /## LCP 元素与业务就绪/)
+})
